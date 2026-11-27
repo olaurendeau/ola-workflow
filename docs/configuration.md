@@ -186,7 +186,9 @@ printed, and the value each template reads.
 
 To change a rule, edit the Markdown. `scripts/brief-equivalence.sh` renders sixteen
 profiles with your branch and with `origin/main`, and shows exactly what the change does to
-each; for a rewrite that should change nothing, it must show nothing. `tests/brief.test.sh`
+each; for a rewrite that should change nothing, it must show nothing, and the CI job `equivalence` fails when it does. A change meant to
+alter a case says so in `scripts/brief-intended-differences` (`C05 why`), in the pull
+request that makes it and only there. `tests/brief.test.sh`
 fails on text that comes back into the script through a heredoc, an `echo` or a `printf`;
 review reads what it cannot see (a jq or awk program, a `printf` argument).
 
