@@ -110,6 +110,14 @@ context.
      fresh agent is the rule *Resume or start fresh*, above.
    - **The designer disputes a finding with a reason, or one survives two cycles** → ask the
      human, record the answer in the epic; the reviewer treats it as settled.
+   - **The brief says the human approves the design** (the *Approval* line of its *Design*
+     section) → once the reviewer has approved the current revision, stop before step 4 and
+     tell the human, in their language: "**Design to approve.** The design-reviewer approved
+     it; nothing moves without your agreement. Page: <path or URL>. Answer "design ok" to
+     continue, or say what must change." Only "design ok" lets you go on. A refusal goes
+     back to the product-designer with the remark, which you write in the epic, and the
+     design is reviewed again. No answer leaves you stopped: say so in your report; in
+     discreet mode, the trace goes in `epic.md` of the memory directory.
    - Record each verdict in the epic. Done when the current revision is approved.
 
 4. **Design and split.** Dispatch the architect with the epic, including the paths of the
@@ -118,6 +126,16 @@ context.
    In integrated mode, create each task as a sub-issue of the epic and link each task to its
    epic the way the brief says: the link then lives on the forge, whatever language the
    issues are in, and *Resume the state* has it to show.
+   - **The brief says the human approves the architecture** (*Who approves each step*) →
+     create no task until they have said "architecture ok". Once the architect has
+     answered, tell the human, in their language: "**Architecture to approve.** Proposed
+     split: <n> tasks, dependencies: <list>. Answer "architecture ok" to create the tasks,
+     or say what must change." A refusal goes back to the architect with the remark, which
+     you write in the epic. No answer leaves you stopped: say so in your report; in
+     discreet mode, the trace goes in `epic.md` of the memory directory.
+   - **The brief lists the architecture as left to the workflow and does not mark it as a
+     default** (the project chose it) → write `Decision: … — Reason: …` on the epic, naming
+     the split you kept, and go on.
    Done when every task names its dependencies.
 
 5. **Build.** For each task whose dependencies are merged, dispatch a developer with the

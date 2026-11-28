@@ -1570,6 +1570,47 @@ for part in step3b step6; do
     *) ko "coordinator: $part sends to an agent without the resume rule" ;;
   esac
 done
+# The gates the human holds on the design and on the architecture: the prompt cites the brief
+# for whether a gate is there (the key is the project's, and forbid_key approval keeps it out
+# of every prompt), says what the human is told and what unlocks the step, where a refusal
+# goes back to, and that a silence leaves the coordinator stopped.
+step4=$(coord_part '^4\\. \\*\\*Design and split' '^5\\. \\*\\*')
+if [ -n "$step4" ]; then ok "witness: coordinator step4 is readable"; else ko "witness: coordinator step4 is not where the assertions below look"; fi
+case $step3b in
+  *'brief says the human approves the design'*'Design to approve.'*'nothing moves without your agreement'*'"design ok"'*)
+    ok "coordinator: 3b cites the brief for the design gate, says what to tell the human and what unlocks" ;;
+  *) ko "coordinator: 3b does not stop for the human on the design when the brief says so" ;;
+esac
+case $step3b in
+  *'before step 4'*'refusal'*'back to the product-designer'*'remark'*'epic'*)
+    ok "coordinator: 3b sends a refusal back to the product-designer, the remark written on the epic" ;;
+  *) ko "coordinator: 3b does not send a refusal of the design back to the product-designer" ;;
+esac
+case $step3b in
+  *'No answer'*'stopped'*'report'*'epic.md'*)
+    ok "coordinator: 3b stays stopped without an answer, says so, and traces it in epic.md when discreet" ;;
+  *) ko "coordinator: 3b does not stay stopped on a design nobody answered" ;;
+esac
+case $step4 in
+  *'brief says the human approves the architecture'*'no task'*'"architecture ok"'*'Architecture to approve.'*'Proposed split:'*'dependencies:'*)
+    ok "coordinator: step 4 cites the brief, creates no task before \"architecture ok\", and says what is proposed" ;;
+  *) ko "coordinator: step 4 does not hold the tasks until the human has approved the architecture" ;;
+esac
+case $step4 in
+  *'refusal'*'back to the architect'*)
+    ok "coordinator: step 4 sends a refusal back to the architect" ;;
+  *) ko "coordinator: step 4 does not send a refusal of the architecture back to the architect" ;;
+esac
+case $step4 in
+  *'No answer'*'stopped'*'report'*'epic.md'*)
+    ok "coordinator: step 4 stays stopped without an answer, says so, and traces it in epic.md when discreet" ;;
+  *) ko "coordinator: step 4 does not stay stopped on an architecture nobody answered" ;;
+esac
+case $step4 in
+  *'does not mark'*'default'*'Decision: … — Reason: …'*'epic'*)
+    ok "coordinator: step 4 records a Decision on the epic when the profile itself leaves the architecture to the workflow" ;;
+  *) ko "coordinator: step 4 does not record that the workflow approved the architecture" ;;
+esac
 case $step6 in
   *'CI is still running'*'does not wait'*'neither do you'*'next agent report'*'tell the human'*'merge is waiting for CI'*)
     ok "coordinator: reads a running CI again at the next agent report, and tells the human the merge waits" ;;
@@ -1637,7 +1678,6 @@ esac
 # its heading and the next, and the commands out of it, so a mention elsewhere in the file
 # cannot satisfy these.
 resume_state=$(coord_part '^## Resume the state' '^## ')
-step4=$(coord_part '^4\\. \\*\\*Design and split' '^5\\. \\*\\*')
 for part in resume_state step4; do
   if [ -n "${!part}" ]; then
     ok "witness: coordinator $part is readable"
