@@ -2402,6 +2402,22 @@ case $step7 in
   *'--add-label'*|*'--remove-label'*) ko "coordinator: step 7 repeats the label commands the brief owns" ;;
   *) ok "coordinator: step 7 does not repeat the label commands" ;;
 esac
+# A pull request the brief reserves for the human is not merged: step 7 says so in one
+# sentence with the reason, and cites the brief's Merging section for who merges.
+case $step7 in
+  *"brief's *Merging* section"*) ok "coordinator: step 7 cites the brief's Merging section" ;;
+  *) ko "coordinator: step 7 does not cite the brief's Merging section for who merges" ;;
+esac
+case $step7 in
+  *'**PR to merge by you.** PR #<n> is ready (gate held).'*'Merge it, or say what must change.'*)
+    ok "coordinator: step 7 says \"PR to merge by you\"" ;;
+  *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
+esac
+case $step7 in
+  *'the profile reserves every merge for the human'*'it touches <path or pattern>'*)
+    ok "coordinator: step 7 gives both reasons" ;;
+  *) ko "coordinator: step 7 lacks one of the two reasons a pull request is the human's" ;;
+esac
 
 # Design: where it is documented, where it is staged, and whether it may leave the machine.
 # Publishing an artifact sends the page to claude.ai, so in discreet mode it waits for the

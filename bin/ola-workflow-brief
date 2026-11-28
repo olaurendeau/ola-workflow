@@ -235,7 +235,8 @@ flag approval ola_profile_has approval "$dir"
 # jq's own truth decides: a step is human or agent only when it is exactly that string, `when`
 # only for merge, with an object the schema accepts, omitted only when the key is absent, and
 # anything else is invalid (null included). An `approval` that is no object makes every step
-# invalid.
+# invalid, and so does an approval.merge, in any form, beside merge.sensitive_*: the schema
+# refuses the pair, and the Merging section would otherwise contradict what the profile says.
 approval_state() { # approval_state <step> → omitted | human | agent | when | invalid
   local file out=
   file=$(ola_profile_path "$dir") && out=$(jq -r -n --arg step "$1" "$OLA_PROFILE_GATE"'
@@ -252,6 +253,8 @@ approval_state() { # approval_state <step> → omitted | human | agent | when | 
       if (has("approval") | not) then "omitted"
       elif (.approval | type) != "object" then "invalid"
       elif (.approval | has($step) | not) then "omitted"
+      elif $step == "merge" and (.merge | type) == "object"
+        and (.merge | has("sensitive_paths") or has("sensitive_patterns")) then "invalid"
       else .approval[$step] as $v
         | if $v == "human" or $v == "agent" then $v
           elif $step == "merge" and ($v | when) then "when"
@@ -271,6 +274,10 @@ for step in design architecture release merge; do
       flag approval_merge_human state_is "$state" human invalid
       flag approval_merge_agent state_is "$state" agent
       flag approval_merge_when state_is "$state" when
+      # What the text shares: the command is the coordinator's unless every pull request is the
+      # human's; a gate that decides who merges exists only with sensitive paths or human_when.
+      flag approval_merge_command state_is "$state" omitted agent when
+      flag approval_merge_gated state_is "$state" omitted when
       ;;
     release)
       flag approval_release_human state_is "$state" human
@@ -388,6 +395,14 @@ if [ "$mode" = integrated ]; then
   fi
   value required_checks_list "$required_checks_list"
   read_key merge.sensitive_paths join
+  # The paths of human_when are read only when the merge is read as human_when: any other
+  # value of the key is no list of paths.
+  if [ "$(approval_state merge)" = when ]; then
+    read_key approval.merge.human_when.paths join
+  else
+    value approval_merge_human_when_paths ""
+    value approval_merge_human_when_paths_absent ""
+  fi
   render memory.integrated
 else
   value profile_dir "$(ola_profile_dir "$dir")"
