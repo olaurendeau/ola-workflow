@@ -1577,9 +1577,14 @@ done
 step4=$(coord_part '^4\\. \\*\\*Design and split' '^5\\. \\*\\*')
 if [ -n "$step4" ]; then ok "witness: coordinator step4 is readable"; else ko "witness: coordinator step4 is not where the assertions below look"; fi
 case $step3b in
-  *'brief says the human approves the design'*'Design to approve.'*'nothing moves without your agreement'*'"design ok"'*)
+  *'brief says the human approves the design'*'Design to approve.'*'nothing moves without your agreement'*'Only "design ok" lets you go on'*)
     ok "coordinator: 3b cites the brief for the design gate, says what to tell the human and what unlocks" ;;
   *) ko "coordinator: 3b does not stop for the human on the design when the brief says so" ;;
+esac
+case $step3b in
+  *'Done when'*'current revision is approved'*'human holds the gate'*'"design ok"'*)
+    ok "coordinator: 3b is not done on the reviewer's approval alone when the human holds the gate" ;;
+  *) ko "coordinator: 3b can be read as done once the design-reviewer approves, the human holding the gate" ;;
 esac
 case $step3b in
   *'before step 4'*'refusal'*'back to the product-designer'*'remark'*'epic'*)
@@ -1605,6 +1610,16 @@ case $step4 in
   *'No answer'*'stopped'*'report'*'epic.md'*)
     ok "coordinator: step 4 stays stopped without an answer, says so, and traces it in epic.md when discreet" ;;
   *) ko "coordinator: step 4 does not stay stopped on an architecture nobody answered" ;;
+esac
+case $step4 in
+  *'"Architecture: no stop for the human"'*'does not mark'*'default'*)
+    ok "coordinator: step 4 quotes the brief's words for an architecture left to the workflow" ;;
+  *) ko "coordinator: step 4 does not quote the brief's words for an architecture left to the workflow" ;;
+esac
+case $step4 in
+  *'"architecture ok"'*'once the gate above'*'create each task'*)
+    ok "coordinator: step 4 puts the gate before the creation of the tasks" ;;
+  *) ko "coordinator: step 4 creates the tasks before it has said they wait for the gate" ;;
 esac
 case $step4 in
   *'does not mark'*'default'*'Decision: … — Reason: …'*'epic'*)

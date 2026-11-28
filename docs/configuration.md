@@ -149,8 +149,8 @@ A third script, also on the PATH of every Bash call, checks the form of a descri
 
 ### Approval
 
-The `approval` key says who approves each step, and the brief prints it in its Escalation
-section. Without it the brief is the one it always was.
+The `approval` key says who approves each step, and the brief prints it in its Design and
+Escalation sections. Without it the brief is the one it always was.
 
 | step | values | when omitted |
 |---|---|---|

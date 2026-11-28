@@ -118,14 +118,12 @@ context.
      back to the product-designer with the remark, which you write in the epic, and the
      design is reviewed again. No answer leaves you stopped: say so in your report; in
      discreet mode, the trace goes in `epic.md` of the memory directory.
-   - Record each verdict in the epic. Done when the current revision is approved.
+   - Record each verdict in the epic. Done when the current revision is approved and, when
+     the human holds the gate, the human has said "design ok".
 
 4. **Design and split.** Dispatch the architect with the epic, including the paths of the
    design's page and README when there is one. Record each task in
    dependency order, with the files it touches, the tests it needs and what "done" means.
-   In integrated mode, create each task as a sub-issue of the epic and link each task to its
-   epic the way the brief says: the link then lives on the forge, whatever language the
-   issues are in, and *Resume the state* has it to show.
    - **The brief says the human approves the architecture** (*Who approves each step*) →
      create no task until they have said "architecture ok". Once the architect has
      answered, tell the human, in their language: "**Architecture to approve.** Proposed
@@ -133,9 +131,13 @@ context.
      or say what must change." A refusal goes back to the architect with the remark, which
      you write in the epic. No answer leaves you stopped: say so in your report; in
      discreet mode, the trace goes in `epic.md` of the memory directory.
-   - **The brief lists the architecture as left to the workflow and does not mark it as a
+   - **The brief says "Architecture: no stop for the human" and does not mark it as a
      default** (the project chose it) → write `Decision: … — Reason: …` on the epic, naming
      the split you kept, and go on.
+   In integrated mode, and once the gate above (if there is one) is passed, create each
+   task as a sub-issue of the epic and link each task to its epic the way the brief says:
+   the link then lives on the forge, whatever language the issues are in, and *Resume the state*
+   has it to show.
    Done when every task names its dependencies.
 
 5. **Build.** For each task whose dependencies are merged, dispatch a developer with the
