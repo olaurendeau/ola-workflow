@@ -399,9 +399,18 @@ if [ "$mode" = integrated ]; then
   # value of the key is no list of paths.
   if [ "$(approval_state merge)" = when ]; then
     read_key approval.merge.human_when.paths join
+    read_key approval.merge.human_when.patterns join
+    if ola_profile_get approval.merge.human_when.patterns "$dir" "" >/dev/null; then
+      value approval_merge_human_when_patterns_present 1
+    else
+      value approval_merge_human_when_patterns_present ""
+    fi
   else
     value approval_merge_human_when_paths ""
     value approval_merge_human_when_paths_absent ""
+    value approval_merge_human_when_patterns ""
+    value approval_merge_human_when_patterns_absent ""
+    value approval_merge_human_when_patterns_present ""
   fi
   render memory.integrated
 else

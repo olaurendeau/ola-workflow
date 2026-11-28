@@ -31,7 +31,7 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 {{/approval_merge_omitted}}
 {{#approval_merge_when}}
 - no file touched under: {{approval_merge_human_when_paths}}{{#approval_merge_human_when_paths_absent}}(none declared){{/approval_merge_human_when_paths_absent}}
-- no added line matching a pattern of `ola-profile get approval.merge.human_when.patterns`
+- no added line matching a pattern{{#approval_merge_human_when_patterns_absent}}: (none declared){{/approval_merge_human_when_patterns_absent}}{{#approval_merge_human_when_patterns_present}} of `ola-profile get approval.merge.human_when.patterns`{{/approval_merge_human_when_patterns_present}}
 {{/approval_merge_when}}
 
 {{#approval_merge_human}}

@@ -298,6 +298,8 @@ check "merging: human_when, no merge.sensitive_*" lacks mentions "$out" 'sensiti
 check "merging: human_when, RFR aside who merges" mentions "$out" 'aside — they only'
 out=$(merging integrated "{$INTB, \"approval\": {\"merge\": {\"human_when\": {}}}}")
 check "merging: human_when without paths, none declared" has "$out" '- no file touched under: (none declared)'
+check "merging: human_when without patterns, none declared" has "$out" '- no added line matching a pattern: (none declared)'
+check "merging: human_when without patterns, no command for a key that is absent" lacks mentions "$out" 'human_when.patterns'
 
 # Discreet: unchanged, nobody merges, whatever approval.merge says.
 for merge in '"human"' '"agent"'; do
