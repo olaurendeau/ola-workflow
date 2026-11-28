@@ -213,6 +213,50 @@ for mode in integrated discreet; do
   done
 done
 
+# --- What stops you carries the release form where the hook elevates it, and only there ------
+stops() { # stops <mode> <profile json> → the What stops you section of the brief
+  local mode=$1 json=$2 repo=$INT file=$INT/.claude/workflow.json cached
+  cached=$WORK/cache/stops-$(printf '%s %s' "$mode" "$json" | cksum | tr ' ' _)
+  if [ ! -f "$cached" ]; then
+    if [ "$mode" = discreet ]; then
+      repo=$DIS
+      file=$HOME/.claude/workflow-profiles/github.com/someone/discreet/profile.json
+    fi
+    printf '%s\n' "$json" >"$file"
+    "$ROOT/bin/ola-workflow-brief" "$repo" 2>&1 |
+      awk '/^## What stops you/ { on = 1 } on && /^## / && !/^## What stops you/ { on = 0 } on { print }' >"$cached"
+  fi
+  cat "$cached"
+}
+RELEASE_FORM="    coordinator  gh release create <tag> --verify-tag --notes-from-tag --title '<title>'"
+base_text=$(stops integrated '{"mode": "integrated"}')
+check "what stops you: the section is read" mentions "$base_text" 'GitHub refuses **two** operations'
+for release in '"agent"' '"human"'; do
+  out=$(stops integrated "{\"mode\": \"integrated\", \"approval\": {\"release\": $release}}")
+  check "what stops you: release $release, the form of the release" has "$out" "$RELEASE_FORM"
+  check "what stops you: release $release, three commands" mentions "$out" 'Three commands, in one exact'
+  check "what stops you: release $release, not two commands" lacks mentions "$out" 'Two commands'
+  check "what stops you: release $release, tagging and releasing are the coordinator's" \
+    mentions "$out" 'Tagging a release and publishing it on GitHub are'
+  check "what stops you: release $release, the merge form stays" \
+    has "$out" '    coordinator  gh pr merge <N> --squash --match-head-commit <SHA>'
+done
+for approval in '' ', "approval": {}' ', "approval": {"release": null}' ', "approval": {"release": "maybe"}' \
+                ', "approval": {"release": ["agent"]}' ', "approval": {"design": "agent", "merge": "agent"}' \
+                ', "approval": "agent"'; do
+  out=$(stops integrated "{\"mode\": \"integrated\"$approval}")
+  check "what stops you: approval${approval:- absent}, no form of the release" lacks mentions "$out" 'gh release create'
+  check "what stops you: approval${approval:- absent}, two commands" mentions "$out" 'Two commands, in one exact'
+  [ "$out" = "$base_text" ] && ok "what stops you: approval${approval:- absent}, as without the key" ||
+    ko "what stops you: approval${approval:- absent} differs from the text without the key"
+done
+for release in '"agent"' '"human"'; do
+  out=$(stops discreet "{\"mode\": \"discreet\", \"approval\": {\"release\": $release}}")
+  check "what stops you: discreet, release $release, no form of the release" lacks mentions "$out" 'gh release create'
+  out=$(stops integrated "{\"mode\": \"integrated\", \"github_tokens\": \"off\", \"approval\": {\"release\": $release}}")
+  check "what stops you: tokens off, release $release, no form of the release" lacks mentions "$out" 'gh release create'
+done
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total approval test(s) failed"
   exit 1

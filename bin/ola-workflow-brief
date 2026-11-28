@@ -276,6 +276,8 @@ for step in design architecture release merge; do
       flag approval_release_human state_is "$state" human
       flag approval_release_agent state_is "$state" agent
       flag approval_release_current state_is "$state" omitted invalid
+      flag approval_release_elevated state_is "$state" agent human
+      flag approval_release_not_elevated state_is "$state" omitted invalid
       ;;
   esac
 done
