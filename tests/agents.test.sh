@@ -1617,9 +1617,17 @@ case $step4 in
   *) ko "coordinator: step 4 does not quote the brief's words for an architecture left to the workflow" ;;
 esac
 case $step4 in
-  *'"architecture ok"'*'once the gate above'*'create each task'*)
+  *'"architecture ok"'*'the gate above'*'record each task'*'create each task'*)
     ok "coordinator: step 4 puts the gate before the creation of the tasks" ;;
   *) ko "coordinator: step 4 creates the tasks before it has said they wait for the gate" ;;
+esac
+step4_before_gate=${step4%%'"architecture ok"'*}
+case $step4_before_gate in
+  *[Rr]ecord' each task'*|*[Cc]reate' each task'*)
+    ko "coordinator: step 4 reads as recording the tasks before the architecture gate" ;;
+  *'record no task'*'either mode'*)
+    ok "coordinator: step 4 records no task before the gate, in either mode" ;;
+  *) ko "coordinator: step 4 does not say that no task is recorded before the gate in either mode" ;;
 esac
 case $step4 in
   *'does not mark'*'default'*'Decision: … — Reason: …'*'epic'*)

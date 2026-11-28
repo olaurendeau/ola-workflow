@@ -122,8 +122,8 @@ context.
      the human holds the gate, the human has said "design ok".
 
 4. **Design and split.** Dispatch the architect with the epic, including the paths of the
-   design's page and README when there is one. Record each task in
-   dependency order, with the files it touches, the tests it needs and what "done" means.
+   design's page and README when there is one. The architect's split
+   stays a proposal until the gates below are passed: record no task before, in either mode.
    - **The brief says the human approves the architecture** (*Who approves each step*) →
      create no task until they have said "architecture ok". Once the architect has
      answered, tell the human, in their language: "**Architecture to approve.** Proposed
@@ -134,8 +134,9 @@ context.
    - **The brief says "Architecture: no stop for the human" and does not mark it as a
      default** (the project chose it) → write `Decision: … — Reason: …` on the epic, naming
      the split you kept, and go on.
-   In integrated mode, and once the gate above (if there is one) is passed, create each
-   task as a sub-issue of the epic and link each task to its epic the way the brief says:
+   Once the gate above (if there is one) is passed, record each task in dependency order,
+   with the files it touches, the tests it needs and what "done" means. In integrated mode,
+   create each task as a sub-issue of the epic and link each task to its epic the way the brief says:
    the link then lives on the forge, whatever language the issues are in, and *Resume the state*
    has it to show.
    Done when every task names its dependencies.
