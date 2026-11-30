@@ -66,4 +66,12 @@ themselves: the brief says of an issue, a comment, a label, a push and a pull re
 *nothing refuses* it, and that *silence is not permission, you are the enforcement*. With
 `"github_tokens": "off"` the merge and the status are rules too.
 
+## Who approves each step
+
+The design and architecture gates of the `approval` key apply in discreet mode as they do in
+integrated mode: when the profile says `human`, the coordinator waits for "design ok" or
+"architecture ok", and traces the gate and the answer in `epic.md` under `runs/<slug>/`.
+`approval.merge` and `approval.release` decide nothing here: nothing is merged and nothing
+is published on the forge. See [Approval](configuration.md#approval).
+
 See [GitHub tokens](github-tokens.md) for the tokens.

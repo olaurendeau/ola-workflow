@@ -4,6 +4,8 @@
 
 accepted
 
+A third form, for the GitHub release, was added later: see [0017](0017-the-github-release-is-a-third-elevated-form-on-the-merge-token.md).
+
 ## Date
 
 2026-10-19

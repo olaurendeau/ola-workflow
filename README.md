@@ -51,15 +51,15 @@ The agents decide the rest alone, taking the option closest to existing code. Yo
 - Scope and product: what a user sees, departing from what was asked.
 - Dependencies: a new runtime dependency, any major version upgrade.
 - Process and security: CI, rulesets, quality thresholds, hooks, agent definitions.
-- Release: whether to release, and the version. The release is your act.
+- Release: whether to release, and the version. The release is your act. A profile can change who approves each step: [Approval](docs/configuration.md#approval).
 
 Each role writes down what the next needs: on GitHub (issues, labels, the `agent-review` status) in
 your own project, in local files in [a repository that is not yours](docs/discreet-mode.md). A
 project opts in with a profile file; without one, nothing happens: [Configuration](docs/configuration.md).
 
 GitHub refuses merging and setting the review status to the agents' token. The coordinator gets a
-stronger one for the merge command alone, the pr-reviewer for the status command alone. Pushing,
-tags and releases rest on rules alone: see [GitHub tokens](docs/github-tokens.md#what-it-does-not-stop).
+stronger one for the merge command, and for the release command if the profile sets `approval.release`;
+the pr-reviewer for the status command alone. Pushing and tags rest on rules alone: see [GitHub tokens](docs/github-tokens.md#what-it-does-not-stop).
 
 A whole request, step by step, is in the [walkthrough](docs/walkthrough.md).
 
