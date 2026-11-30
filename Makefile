@@ -25,9 +25,9 @@ validate: ## Validates the plugin and marketplace manifests (job `manifests`)
 
 check: lint test validate ## The CI jobs lint, tests and manifests (not `equivalence`)
 
-# Not in `check`: it renders the brief of 16 profiles twice, in two locales, and takes about as
-# long as the whole of `make test` (measured, see the pull request that added it), which
-# would double `make check` for every agent. The CI runs it as its own job, in parallel, and
+# Not in `check`: it renders the brief of 16 profiles twice, in two locales, and takes about
+# 2 minutes (1 min 57 s measured on a laptop, in the pull request that added it), which would
+# add that to `make check` for every agent. The CI runs it as its own job, in parallel, and
 # the `checks` job waits for it.
 REV ?= origin/main
 equivalence: ## Compares the brief of this worktree with that of REV (default origin/main) (job `equivalence`)

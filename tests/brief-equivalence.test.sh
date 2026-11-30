@@ -102,6 +102,21 @@ run
   && ok "a marker already in <rev> excuses nothing, and comments and blank lines are ignored" \
   || ko "a marker present in <rev> must not excuse a later difference (got $rc): $out"
 
+# A later pull request changes C05 on purpose again, with <rev> already holding a C05 line:
+# what it adds is a line, not a code. A new reason replaces the old line, or a second line
+# is appended: either way the line is new, and excuses.
+printf '%s\n' '# un commentaire' '' 'C05 un second changement voulu' >"$R/scripts/brief-intended-differences"
+run
+{ [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '== C05 .*(intended: un second changement voulu)'; } \
+  && ok "a replaced marker line for a case already marked in <rev> excuses it" \
+  || ko "a new C05 line replacing the one of <rev> should pass (got $rc): $out"
+
+printf '%s\n' 'C05 le brief discret change voulu' 'C05 un second changement voulu' >"$R/scripts/brief-intended-differences"
+run
+{ [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '== C05 .*(intended: un second changement voulu)'; } \
+  && ok "a C05 line added beside the one of <rev> excuses it too" \
+  || ko "a C05 line added beside the one of <rev> should pass (got $rc): $out"
+
 [ "$failures" = 0 ] && { echo "all $total brief-equivalence tests passed"; exit 0; }
 echo "$failures of $total brief-equivalence tests failed"
 exit 1
