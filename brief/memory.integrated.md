@@ -25,26 +25,53 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 {{#merge_required_checks_absent}}- check: (none declared){{/merge_required_checks_absent}}{{required_checks_list}}
 - status {{review_status}} successful on that same SHA
 - the branch is not behind {{base}}
+{{#approval_merge_omitted}}
 - no file touched under: {{merge_sensitive_paths}}{{#merge_sensitive_paths_absent}}(none declared){{/merge_sensitive_paths_absent}}
 - no sensitive pattern in the patch
+{{/approval_merge_omitted}}
+{{#approval_merge_when}}
+- no file touched under: {{approval_merge_human_when_paths}}{{#approval_merge_human_when_paths_absent}}(none declared){{/approval_merge_human_when_paths_absent}}
+- no added line matching a pattern{{#approval_merge_human_when_patterns_absent}}: (none declared){{/approval_merge_human_when_patterns_absent}}{{#approval_merge_human_when_patterns_present}} of `ola-profile get approval.merge.human_when.patterns`{{/approval_merge_human_when_patterns_present}}
+{{/approval_merge_when}}
 
+{{#approval_merge_human}}
+Every pull request is the human's to merge: once the gate holds, add RFR and tell them;
+never run the merge command.
+{{/approval_merge_human}}
+{{#approval_merge_command}}
 Then, in exactly this form, with the full SHA you checked:
 
     gh pr merge <N> --squash --match-head-commit <SHA>
+{{/approval_merge_command}}
+{{#approval_merge_omitted}}
 
 A file in a sensitive path, or a sensitive pattern in the patch, means the human merges.
 Say so and stop; do not look for a way around it.
+{{/approval_merge_omitted}}
+{{#approval_merge_when}}
+
+A file under one of those paths, or an added line matching one of those patterns, means the
+human merges. Say so and stop; do not look for a way around it.
+{{/approval_merge_when}}
 
 ### The RFR label
 
 `RFR` — ready for review, by the human — is how the human sees at a glance which pull
 requests they can merge. The coordinator owns it. A pull request is ready when the gate
-above holds for its current head SHA, the sensitive paths and patterns aside — they only
-decide who merges — and what the coordinator already waits for as well: the security
+above holds for its current head SHA, {{#approval_merge_omitted}}the sensitive paths and patterns{{/approval_merge_omitted}}{{#approval_merge_when}}the paths and patterns of approval.merge.human_when{{/approval_merge_when}}{{#approval_merge_gated}} aside — they only
+decide who merges — {{/approval_merge_gated}}and what the coordinator already waits for as well: the security
 review in, its findings verified, the suggestions sorted.
 
+{{#approval_merge_gated}}
 - Ready: add it, then merge, or tell the human the merge is theirs. It goes on a pull
   request that returns to the human as much as on one the coordinator merges next.
+{{/approval_merge_gated}}
+{{#approval_merge_human}}
+- Ready: add it, then tell the human the merge is theirs.
+{{/approval_merge_human}}
+{{#approval_merge_agent}}
+- Ready: add it, then merge.
+{{/approval_merge_agent}}
 
       gh pr edit <N> --add-label RFR
 

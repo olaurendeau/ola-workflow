@@ -170,6 +170,8 @@ Escalation sections. Without it the brief is the one it always was.
   default text for release), and `ola-profile validate` exits 1 with one message per step.
 - `approval.merge`, in any form, and `merge.sensitive_paths` or `merge.sensitive_patterns`
   cannot both be set: `ola-profile validate` refuses it, and the brief says so. Keep one.
+- The brief reads `approval.merge` beside `merge.sensitive_*`: a value it refuses, or both set,
+  is read as `human`.
 - In discreet mode nothing is merged and nothing is published on the forge, so `merge` and
   `release` decide nothing there.
 

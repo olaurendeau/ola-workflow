@@ -250,6 +250,100 @@ for mode in integrated discreet; do
   done
 done
 
+# --- The Merging section ------------------------------------------------------------------
+# What each value of approval.merge makes of the gate and of the RFR paragraph in the brief of
+# the integrated mode; the discreet one has no gate, and says nobody merges.
+merging() { # merging <mode> <profile json> → the Merging section, the last of the brief
+  local mode=$1 json=$2 repo=$INT file=$INT/.claude/workflow.json cached
+  cached=$WORK/cache/merging-$(printf '%s %s' "$mode" "$json" | cksum | tr ' ' _)
+  if [ ! -f "$cached" ]; then
+    if [ "$mode" = discreet ]; then
+      repo=$DIS
+      file=$HOME/.claude/workflow-profiles/github.com/someone/discreet/profile.json
+    fi
+    printf '%s\n' "$json" >"$file"
+    "$ROOT/bin/ola-workflow-brief" "$repo" 2>&1 | awk '/^## Merging|^- Merging\./ { on = 1 } on { print }' >"$cached"
+  fi
+  cat "$cached"
+}
+INTB='"mode": "integrated"'
+SENS='"sensitive_paths": ["secret/**"], "sensitive_patterns": [{"regex": "TOKEN"}]'
+MERGE_CMD='gh pr merge <N> --squash --match-head-commit <SHA>'
+humans() { # humans <text> → 0 when the text says every pull request is the human's, on its two lines
+  has "$1" "Every pull request is the human's to merge: once the gate holds, add RFR and tell them;" &&
+    has "$1" 'never run the merge command.'
+}
+GATE_PATHS='- no file touched under: secret/**'
+GATE_PATTERN='- no sensitive pattern in the patch'
+
+# Without approval.merge, the text it always had: merge.sensitive_* decide who merges.
+out=$(merging integrated "{$INTB, \"merge\": {$SENS}}")
+check "merging: default, the sensitive paths" has "$out" "$GATE_PATHS"
+check "merging: default, the sensitive pattern" has "$out" "$GATE_PATTERN"
+check "merging: default, the command" has "$out" "    $MERGE_CMD"
+check "merging: default, the human merges a sensitive pull request" \
+  has "$out" 'A file in a sensitive path, or a sensitive pattern in the patch, means the human merges.'
+check "merging: default, RFR aside the sensitive paths" mentions "$out" 'the sensitive paths and patterns aside'
+check "merging: default, not every pull request is the human's" lacks mentions "$out" "the human's to merge"
+out=$(merging integrated "{$INTB, \"merge\": {$SENS}, \"approval\": {\"design\": \"human\"}}")
+check "merging: approval without merge reads as the default" has "$out" "$GATE_PATHS"
+
+# approval.merge beside merge.sensitive_*, in any form, is read as invalid, so as human: the
+# schema refuses the pair, and Escalation and Merging must not contradict each other.
+for merge in '"human"' '"agent"' '{"human_when": {"paths": ["x"]}}' '"maybe"'; do
+  profile="{$INTB, \"merge\": {$SENS}, \"approval\": {\"merge\": $merge}}"
+  out=$(merging integrated "$profile")
+  check "merging: approval.merge $merge beside merge.sensitive_*, every pull request is the human's" humans "$out"
+  check "merging: approval.merge $merge beside merge.sensitive_*, no merge command" lacks mentions "$out" 'gh pr merge'
+  check "merging: approval.merge $merge beside merge.sensitive_*, no sensitive path listed" lacks mentions "$out" 'secret/**'
+  esc=$(escalation integrated "$profile")
+  check "merging: approval.merge $merge beside merge.sensitive_*, Escalation agrees" has "$esc" '- Merge: the human merges every pull request'
+done
+out=$(merging integrated "{$INTB, \"merge\": {\"sensitive_paths\": null}, \"approval\": {\"merge\": \"agent\"}}")
+check "merging: a null sensitive_paths is still a conflict" humans "$out"
+out=$(merging integrated "{$INTB, \"merge\": {\"review_status\": \"x\"}, \"approval\": {\"merge\": \"agent\"}}")
+check "merging: merge without sensitive_*, agent is no conflict" mentions "$out" 'gh pr merge'
+
+# human: no sensitive line, no command, every pull request is the human's.
+out=$(merging integrated "{$INTB, \"approval\": {\"merge\": \"human\"}}")
+check "merging: human, every pull request is the human's" humans "$out"
+check "merging: human, no instruction to run the merge" lacks mentions "$out" 'gh pr merge'
+check "merging: human, no sensitive line" lacks mentions "$out" 'sensitive'
+check "merging: human, no file line" lacks mentions "$out" 'no file touched under'
+check "merging: human, the rest of the gate stays" has "$out" '- the branch is not behind main'
+check "merging: human, the status stays" has "$out" '- status agent-review successful on that same SHA'
+check "merging: human, RFR then tell the human" has "$out" '- Ready: add it, then tell the human the merge is theirs.'
+check "merging: human, the RFR commands stay" mentions "$out" 'gh pr edit <N> --add-label RFR'
+
+# agent: the gate without the sensitive lines and without the paragraph on who merges.
+out=$(merging integrated "{$INTB, \"approval\": {\"merge\": \"agent\"}}")
+check "merging: agent, the command" has "$out" "    $MERGE_CMD"
+check "merging: agent, no sensitive" lacks mentions "$out" 'sensitive'
+check "merging: agent, no human merges" lacks mentions "$out" 'human merges'
+check "merging: agent, not every pull request is the human's" lacks mentions "$out" "the human's to merge"
+check "merging: agent, the gate stays" has "$out" '- the branch is not behind main'
+check "merging: agent, RFR then merge" has "$out" '- Ready: add it, then merge.'
+
+# human_when: its own paths, the command of its patterns, and the paragraph on who merges.
+out=$(merging integrated "{$INTB, \"approval\": {\"merge\": {\"human_when\": {\"paths\": [\"infra/**\", \"db/**\"], \"patterns\": [\"TOKEN\"]}}}}")
+check "merging: human_when, its paths" has "$out" '- no file touched under: infra/** db/**'
+check "merging: human_when, the command of its patterns" \
+  has "$out" '- no added line matching a pattern of '\`'ola-profile get approval.merge.human_when.patterns'\`
+check "merging: human_when, the command" has "$out" "    $MERGE_CMD"
+check "merging: human_when, the human merges what touches them" mentions "$out" 'human merges. Say so and stop'
+check "merging: human_when, no merge.sensitive_*" lacks mentions "$out" 'sensitive'
+check "merging: human_when, RFR aside who merges" mentions "$out" 'aside — they only'
+out=$(merging integrated "{$INTB, \"approval\": {\"merge\": {\"human_when\": {}}}}")
+check "merging: human_when without paths, none declared" has "$out" '- no file touched under: (none declared)'
+check "merging: human_when without patterns, none declared" has "$out" '- no added line matching a pattern: (none declared)'
+check "merging: human_when without patterns, no command for a key that is absent" lacks mentions "$out" 'human_when.patterns'
+
+# Discreet: unchanged, nobody merges, whatever approval.merge says.
+for merge in '"human"' '"agent"'; do
+  out=$(merging discreet "{\"mode\": \"discreet\", \"approval\": {\"merge\": $merge}}")
+  check "merging: discreet, $merge, nobody merges" has "$out" '- Merging. Nobody merges, the coordinator included.'
+done
+
 # --- What stops you carries the release form where the hook elevates it, and only there ------
 stops() { # stops <mode> <profile json> → the What stops you section of the brief
   local mode=$1 json=$2 repo=$INT file=$INT/.claude/workflow.json cached

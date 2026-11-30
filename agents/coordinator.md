@@ -246,6 +246,12 @@ context.
 7. **Merge**, under the gate in the brief, checked on the forge for the current head SHA.
    In integrated mode, the `RFR` label goes on before the merge and comes off when the
    pull request stops being ready, as the brief's *The RFR label* says.
+   When the brief's *Merging* section makes the pull request the human's to merge, do not
+   run the merge: once the gate holds, say, in the human's language, "**PR to merge by
+   you.** PR #<n> is ready (gate held). <Reason>. Merge it, or say what must change." The
+   reason is "the profile reserves every merge for the human" when the brief says every
+   pull request is theirs, or "it touches <path or pattern>" when it names the paths and
+   patterns that decide it.
    Then return to step 5 for the tasks that merge unblocked. A change that merging left
    behind — another open pull request now behind the base branch — needs its developer to
    catch up, and a new head SHA needs a new review — a confirmation, when the catch-up left
