@@ -197,6 +197,9 @@ esac
 mkdir -p "$WORK/R/tests"
 cp "$ROOT/tests/run.sh" "$WORK/R/tests/run.sh"
 chmod +x "$WORK/R/tests/run.sh"
+# run.sh puts a keychain that finds nothing in front of the suites, and builds it with the scratch helper.
+mkdir -p "$WORK/R/scripts"
+cp "$ROOT/scripts/scratch.sh" "$WORK/R/scripts/scratch.sh"
 write_suite() { # write_suite <name> <body…> — a suite that says what it is told to
   local name=$1
   shift

@@ -1,0 +1,19 @@
+# One `C05 why` per line: a case of scripts/brief-equivalence.sh whose brief changes on purpose
+# in the pull request that adds the line (#258). Only the lines added to the base's file count.
+#
+# #258: a project whose remote names a GitHub owner and whose keychain holds no base token for
+# it (the old key with no owner counts) opens "What stops you" with a sentence and a blank
+# line. The cases below have such a remote (https://github.com/acme/<case>.git) and the
+# matrix has no keychain on CI: C01 has no remote, C04 and C07 turn the tokens off, C13 and
+# C14 refuse, so none of them changes.
+C02 #258: What stops you opens with the missing base token of the owner (acme)
+C03 #258: What stops you opens with the missing base token of the owner (acme)
+C05 #258: What stops you opens with the missing base token of the owner (acme), discreet
+C06 #258: What stops you opens with the missing base token of the owner (acme), discreet
+C08 #258: What stops you opens with the missing base token of the owner (acme), discreet
+C09 #258: What stops you opens with the missing base token of the owner (acme)
+C10 #258: What stops you opens with the missing base token of the owner (acme)
+C11 #258: What stops you opens with the missing base token of the owner (acme)
+C12 #258: What stops you opens with the missing base token of the owner (acme)
+C15 #258: What stops you opens with the missing base token of the owner (acme)
+C16 #258: What stops you opens with the missing base token of the owner (acme)

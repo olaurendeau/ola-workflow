@@ -30,6 +30,23 @@ case $(jq --version 2>/dev/null) in
     ;;
 esac
 
+# A `security` that finds nothing, in front of the PATH of every suite. The brief of a project
+# whose remote is on GitHub says when the keychain holds no base token for its owner, so
+# without this its answer, and the assertions about it, would depend on the keychain of the Mac
+# that runs the tests (and on CI, which has none, they would not): the same run has to give the
+# same answer on both. A suite that needs a keychain makes its own fake and puts it in front of
+# this one, as tests/tokens.test.sh does. It exists for the tests only: nothing outside this
+# script puts it on a PATH.
+# shellcheck source=scripts/scratch.sh
+. scripts/scratch.sh
+ola_scratch run
+NO_KEYCHAIN=$OLA_SCRATCH
+trap 'rm -rf "${NO_KEYCHAIN:?}"' EXIT
+printf '#!/bin/sh\necho "security: item not found" >&2\nexit 44\n' >"$NO_KEYCHAIN/security"
+chmod +x "$NO_KEYCHAIN/security"
+PATH="$NO_KEYCHAIN:$PATH"
+export PATH
+
 # One convention across the suites, and it was broken in two of them for a long time:
 # `ok()` and `ko()` count the assertion themselves, so a `total=$((total + 1))` beside a
 # call to either counts it twice. Only a block printing its own line with a bare `echo`
