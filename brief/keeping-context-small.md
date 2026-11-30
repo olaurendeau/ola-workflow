@@ -10,5 +10,8 @@ Everything you read or print stays in your context for the rest of the task.
 - Silence or bound noisy commands: `git fetch -q`, `git worktree list` filtered, and any
   output that may run past a screen goes through `tail`, `grep` or `head`. From a test run,
   keep the summary and the failures.
+  A pipe replaces a command's exit code with the last program's: read the exit code on the
+  command itself, not on the pipe. Redirect to a file, keep `$?`, then `tail` the file; or
+  use `set -o pipefail`.
 - Short reports: the Status, the deliverables, one line per finding. Write the detail where
   the memory lives (see Memory below) and point the report at it.
