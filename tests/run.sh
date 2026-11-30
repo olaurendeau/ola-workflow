@@ -64,6 +64,14 @@ for suite in tests/*.test.sh; do
     continue
   fi
   [ "$status" = 0 ] || note "$suite" "reported failing assertions"
+  # A FAIL line is a verdict whatever the suite exits with afterwards. The exit status and the
+  # announced count are the suite's own account of itself; the line is what it printed, and a
+  # failure that is printed and not counted (a `ko` inside a subshell, a status overwritten by
+  # a later command) used to end in "all suites passed" with the FAIL line a screen above it.
+  # #264: a run is only as green as the worst line it printed.
+  if printf '%s\n' "$out" | grep -qE '^FAIL( |$)'; then
+    note "$suite" "printed a FAIL line"
+  fi
   announced=$(printf '%s\n' "$out" | sed -n 's/^all \([0-9]*\) .*passed$/\1/p;s/^\([0-9]*\) of \([0-9]*\) .*failed$/\2/p' | tail -1)
   printed=$(printf '%s\n' "$out" | grep -cE '^(ok|FAIL) ')
   if [ -z "$announced" ]; then
