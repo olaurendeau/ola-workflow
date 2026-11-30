@@ -1,10 +1,17 @@
 #!/usr/bin/env bash
-# PreToolUse/Bash: two commands, in one exact form each, get a stronger token than the base
+# PreToolUse/Bash: three commands, in one exact form each, get a stronger token than the base
 # one every agent holds (hooks/session.sh, hooks/lib/github-tokens.sh).
 #
 #   the coordinator   gh pr merge <N> --squash --match-head-commit <40-hex SHA>
+#   the coordinator   gh release create <tag> --verify-tag --notes-from-tag --title '<title>'
+#                       only when the profile's approval.release is exactly "agent" or "human"
 #   the pr-reviewer   gh api [-X POST] repos/<owner>/<repo>/statuses/<40-hex SHA>
 #                       -f state=… -f context=<review status> [-f description='…'] [-f target_url=…]
+#
+# The release runs with the merge token (Contents: write): no token is added. The tag is
+# verified to exist, the notes are the annotated tag's, and nothing else is accepted — no
+# --target, no --draft, no attached file, no --notes-file, which would publish a file the
+# coordinator names.
 #
 # Those are the GitHub forms, tried only in a project whose `forge` is github (the default).
 # For those, the command is rewritten to run through hooks/lib/with-token.sh, which is told
@@ -53,13 +60,14 @@ esac
 
 SHA='[0-9a-f]{40}'
 MERGE_FORM="^gh pr merge [0-9]+ --squash --match-head-commit $SHA\$"
+RELEASE_FORM="^gh release create [A-Za-z0-9][A-Za-z0-9._-]* --verify-tag --notes-from-tag --title '[^']*'\$"
 
 # The prefilter: a role, and the first words of a forge's tool for that role. It reads no
 # profile, so it does not say whose form this is: the project's forge decides that, below.
 candidate=""
 case $role in
   coordinator)
-    case $command_line in "gh pr merge "*|"glab mr merge "*) candidate=1 ;; esac ;;
+    case $command_line in "gh pr merge "*|"glab mr merge "*|"gh release create "*) candidate=1 ;; esac ;;
   pr-reviewer)
     case $command_line in "gh api "*|"glab api "*) candidate=1 ;; esac ;;
 esac
@@ -83,7 +91,18 @@ case $forge in
   github)
     case $role in
       coordinator)
-        [[ $command_line =~ $MERGE_FORM ]] && kind=merge ;;
+        if [[ $command_line =~ $MERGE_FORM ]]; then
+          kind=merge
+        elif [[ $command_line =~ $RELEASE_FORM ]]; then
+          # Only a profile that says so: approval.release is exactly the string "agent" or
+          # "human", read by jq's own truth (`get` would unpack ["agent"] and strip a newline).
+          # Absent, null, another value, a profile that is no object: not elevated.
+          file=$(ola_profile_path "$cwd" 2>/dev/null) || exit 0
+          approval=$(jq -r -n "$OLA_PROFILE_GATE
+            | if (.approval | type) == \"object\" and (.approval.release == \"agent\" or .approval.release == \"human\")
+              then \"yes\" else \"no\" end" "$file" 2>/dev/null)
+          [ "$approval" = yes ] && kind=release
+        fi ;;
       pr-reviewer)
         [[ $command_line == "gh api "*statuses/* ]] && kind=review ;;
     esac ;;
@@ -115,8 +134,14 @@ if [ "$kind" = review ]; then
   [[ $command_line =~ $has_context ]] || exit 0
 fi
 
-rewritten="bash $(printf '%q' "$SELF_DIR/lib/with-token.sh") $forge $kind $command_line"
-printf '%s' "$input" | jq -c --arg c "$rewritten" --arg r "ola-workflow: the $role runs this with the $kind token" '
+# A release is run with the merge token: the kind says what the command is, the token is
+# the one that may write contents.
+token=$kind
+[ "$kind" = release ] && token=merge
+rewritten="bash $(printf '%q' "$SELF_DIR/lib/with-token.sh") $forge $token $command_line"
+reason="ola-workflow: the $role runs this with the $kind token"
+[ "$kind" = release ] && reason="ola-workflow: the $role publishes this release with the $token token"
+printf '%s' "$input" | jq -c --arg c "$rewritten" --arg r "$reason" '
   {hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "allow",
                         permissionDecisionReason: $r,
                         updatedInput: (.tool_input + {command: $c})}}'

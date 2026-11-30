@@ -3,8 +3,9 @@
 # kind, in the variables that forge's tool reads: GH_TOKEN for github; GITLAB_TOKEN and
 # GITLAB_HOST for gitlab.
 #
-# hooks/elevate.sh puts this in front of the two commands that need more than the base
-# token. It never falls back: with no token it stops before running anything, because the
+# hooks/elevate.sh puts this in front of the three commands that need more than the base
+# token (the merge token serves the merge and the release). It never falls back: with no
+# token it stops before running anything, because the
 # command would otherwise run with whatever token the session holds and fail in a way
 # that names the wrong cause. A forge it does not know stops it the same way: nothing runs,
 # and nothing is exported.
