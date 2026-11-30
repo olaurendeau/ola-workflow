@@ -25,8 +25,10 @@ ok() { total=$((total + 1)); echo "ok    $1"; }
 ko() { total=$((total + 1)); echo "FAIL  $1"; failures=$((failures + 1)); }
 
 # A make started by `make check` carries MAKEFLAGS and MAKELEVEL: the suite must give the
-# same answer under make and from a shell.
-mk() { env -u MAKEFLAGS -u MAKELEVEL -u MAKEFILES make "$@"; }
+# same answer under make and from a shell. GNU make prints its own `Entering/Leaving directory`
+# lines around a `make -C` (macOS make does not): the suite judges what the Makefile prints,
+# not make's own lines, so it asks for none.
+mk() { env -u MAKEFLAGS -u MAKELEVEL -u MAKEFILES make --no-print-directory "$@"; }
 # What a step runs, without the `tree` recipe that names the caller on purpose.
 steps() { mk -n "$@" 2>&1 | grep -E '^(docker|claude|"/.*run\.sh)'; }
 
