@@ -72,6 +72,9 @@ remote_project() {
 }
 NOWHERE=$WORK/nowhere
 mkdir -p "$NOWHERE"
+# The commands under test that read the folder they run in (with-token.sh) run here, in no
+# repository: the checkout this suite lives in has a GitHub remote, and so an owner.
+cd "$NOWHERE" || exit 1
 INTEGRATED=$(project integrated '{"mode":"integrated"}')
 DISCREET=$(project discreet '{"mode":"discreet"}')
 GITLAB=$(project gitlab '{"mode":"integrated","forge":"gitlab"}')
@@ -540,11 +543,13 @@ check "with-token gitlab: altssh.gitlab.com lends the token and the host of gitl
 # line GH_TOKEN has always been.
 store base github-base
 store_at base gitlab:github.com github-host-token
+# A remote that names an owner adds the owner to the line, and nothing else.
 for dir in "$INTEGRATED" "$GITHUB" "$GH_REMOTE"; do
   envfile=$WORK/env-gh-$RANDOM; : >"$envfile"
   session "$dir" "$envfile" >/dev/null 2>&1
+  owner=""; [ "$dir" != "$GH_REMOTE" ] || owner=o
   if [ "$(wc -l <"$envfile" | tr -d ' ')" = 1 ] && ! grep -q GITLAB "$envfile" &&
-     [ "$(cat "$envfile")" = "$(ola_token_env_line)" ]; then
+     [ "$(cat "$envfile")" = "$(ola_token_env_line $owner)" ]; then
     ok "gitlab: $(basename "$dir") — one GH_TOKEN line, no GitLab line"
   else
     ko "gitlab: $(basename "$dir") — file: $(cat "$envfile")"
@@ -1037,6 +1042,113 @@ glab_say bot-tok personal_access_tokens/self 403 '{"error":"insufficient_granula
 status_of "$GL_DISCREET"
 check "tokens gitlab: discreet, a base token that cannot read itself is not a warning, and says why" \
   "$(printf '%s\n' "$OUT" | grep '^base' | grep -qF 'expires: not readable' && [ "$(warns)" = 0 ] && echo 0 || echo 1)"
+
+# ------------------------------------------------- GitHub: the token of the project's owner
+# One set of tokens per owner: `ola-workflow-<kind>-<owner>`, the key with no owner kept as a
+# fallback. A project's owner is read from its remote, validated, and written in lower case.
+ORG=$(remote_project org '{"mode":"integrated"}' git@github.com:Incubateur-Territoires/foo.git)
+PERSO=$(remote_project perso '{"mode":"integrated"}' git@github.com:olaurendeau/bar.git)
+UNDERSCORE=$(remote_project underscore '{"mode":"integrated"}' git@github.com:o_x/r.git)
+LOCALPATH=$(remote_project localpath '{"mode":"integrated"}' "$WORK/some/where")
+SUBGROUP=$(remote_project subgroup '{"mode":"integrated"}' git@github.com:a/b/c.git)
+ALIAS=$(remote_project alias '{"mode":"integrated"}' git@github-perso:Olaurendeau/bar.git)
+ORG_DISCREET=$(remote_project orgdiscreet '{"mode":"discreet"}' git@github.com:Incubateur-Territoires/foo.git)
+store_owner() { printf '%s' "$3" >"$KEYCHAIN/ola-workflow-$1-$2"; } # store_owner <kind> <owner> <token>
+
+for case_ in "$ORG|incubateur-territoires foo" "$PERSO|olaurendeau bar" "$ALIAS|olaurendeau bar" \
+             "$UNDERSCORE|" "$LOCALPATH|" "$SUBGROUP|" "$NOWHERE|"; do
+  dir=${case_%%|*} want=${case_#*|}
+  got=$(ola_github_owner_repo "$dir"); rc=$?
+  if [ -z "$want" ]; then
+    check "github owner: $(basename "$dir") names no owner" "$([ "$rc" != 0 ] && [ -z "$got" ] && echo 0 || echo 1)"
+  else
+    check "github owner: $(basename "$dir") is '$want', in lower case" "$(is "$got" "$want")"
+  fi
+done
+check "github owner: ola_github_owner_ok takes letters, digits and dashes only" \
+  "$(ola_github_owner_ok a-B-9 && ! ola_github_owner_ok o_x && ! ola_github_owner_ok '' && ! ola_github_owner_ok 'a b' && ! ola_github_owner_ok 'a/b' && echo 0 || echo 1)"
+check "github owner: a service has the owner after the kind, and none without one" \
+  "$([ "$(ola_token_service base)" = ola-workflow-base ] && [ "$(ola_token_service base acme)" = ola-workflow-base-acme ] && echo 0 || echo 1)"
+
+# H2: each project sources the token of its own owner, and the file never holds one.
+forget_all
+store_owner base incubateur-territoires org-base
+store_owner base olaurendeau perso-base
+for pair in "$ORG|org-base" "$PERSO|perso-base" "$ORG_DISCREET|org-base"; do
+  dir=${pair%%|*} want=${pair#*|}
+  env=$(gitlab_session "$dir")
+  check "github owner: $(basename "$dir") sources its owner's token, says nothing, and the file holds no token" \
+    "$([ "$(sourced_var "$env" GH_TOKEN)" = "$want" ] && [ ! -s "$WORK/said" ] && ! grep -qE 'org-base|perso-base' "$env" && echo 0 || echo 1)"
+done
+env=$(gitlab_session "$ORG")
+check "github owner: the owner is in lower case in the line" \
+  "$(grep -q 'ola-workflow-base-incubateur-territoires ola-workflow-base' "$env" && ! grep -q Incubateur "$env" && echo 0 || echo 1)"
+
+# H2: merge and review go through with-token.sh with the token of the owner of the folder.
+store_owner merge incubateur-territoires org-merge
+store_owner merge olaurendeau perso-merge
+store_owner review incubateur-territoires org-review
+store_owner review olaurendeau perso-review
+for pair in "$ORG|merge|org-merge" "$PERSO|merge|perso-merge" "$ORG|review|org-review" "$PERSO|review|perso-review"; do
+  IFS='|' read -r dir kind want <<<"$pair"
+  out=$(cd "$dir" && GH_TOKEN=session-token bash "$ROOT/hooks/lib/with-token.sh" github "$kind" printenv GH_TOKEN 2>&1)
+  check "github owner: with-token $kind in $(basename "$dir") lends $want" "$(is "$out" "$want")"
+done
+
+# H4: the key with no owner serves when the owner's is missing or empty, and loses to it otherwise.
+forget_all
+store base legacy-base
+store merge legacy-merge
+for dir in "$ORG" "$PERSO"; do
+  env=$(gitlab_session "$dir")
+  check "github owner: $(basename "$dir") with only the old key exports it and says nothing" \
+    "$([ "$(sourced_var "$env" GH_TOKEN)" = legacy-base ] && [ ! -s "$WORK/said" ] && echo 0 || echo 1)"
+done
+out=$(cd "$ORG" && bash "$ROOT/hooks/lib/with-token.sh" github merge printenv GH_TOKEN 2>&1)
+check "github owner: with-token with only the old key lends it" "$(is "$out" legacy-merge)"
+store_owner base incubateur-territoires org-base
+env=$(gitlab_session "$ORG")
+check "github owner: with both keys the owner's wins" "$(is "$(sourced_var "$env" GH_TOKEN)" org-base)"
+env=$(gitlab_session "$PERSO")
+check "github owner: ... and another owner still gets the old key" "$(is "$(sourced_var "$env" GH_TOKEN)" legacy-base)"
+store_owner base incubateur-territoires ""
+store_owner merge incubateur-territoires ""
+env=$(gitlab_session "$ORG")
+check "github owner: an empty key of the owner yields to the old one, never an empty GH_TOKEN" \
+  "$([ "$(sourced_var "$env" GH_TOKEN)" = legacy-base ] && [ ! -s "$WORK/said" ] && echo 0 || echo 1)"
+out=$(cd "$ORG" && bash "$ROOT/hooks/lib/with-token.sh" github merge printenv GH_TOKEN 2>&1)
+check "github owner: with-token, an empty key of the owner yields to the old one" "$(is "$out" legacy-merge)"
+check "github owner: ola_github_token_which names the service that served, the old one here" \
+  "$(is "$(ola_github_token_which merge incubateur-territoires)" ola-workflow-merge)"
+store_owner merge incubateur-territoires org-merge
+check "github owner: ... and the owner's once it holds a token" \
+  "$(is "$(ola_github_token_which merge incubateur-territoires)" ola-workflow-merge-incubateur-territoires)"
+
+# H3: no key at all, the sentinel and the exact text; with-token refuses and runs nothing.
+forget_all
+env=$(gitlab_session "$ORG")
+check "github owner: no key, GH_TOKEN is the rejected value" "$(is "$(sourced_var "$env" GH_TOKEN)" ola-workflow-has-no-base-token)"
+check "github owner: no key, the session says so, word for word" \
+  "$(is "$(cat "$WORK/said")" "ola-workflow: there is no base GitHub token in the keychain for incubateur-territoires, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup --owner incubateur-territoires")"
+out=$(cd "$ORG" && bash "$ROOT/hooks/lib/with-token.sh" github merge printenv GH_TOKEN 2>"$WORK/err"); rc=$?
+check "github owner: with-token with no merge key runs nothing, exit 3, and says so word for word" \
+  "$([ "$rc" = 3 ] && [ -z "$out" ] && [ "$(cat "$WORK/err")" = "ola-workflow: there is no 'merge' token in the keychain for incubateur-territoires, so this command was not run. The human runs: ola-workflow-tokens setup --owner incubateur-territoires merge" ] && echo 0 || echo 1)"
+
+# No owner readable (no remote, an invalid name, a local path, a subgroup): the line and the
+# messages are those of before, byte for byte.
+OLD_LINE='export GH_TOKEN="$(security find-generic-password -s ola-workflow-base -a ola-workflow -w 2>/dev/null)"; [ -n "$GH_TOKEN" ] || export GH_TOKEN=ola-workflow-has-no-base-token'
+for dir in "$INTEGRATED" "$DISCREET" "$UNDERSCORE" "$LOCALPATH" "$SUBGROUP"; do
+  env=$(gitlab_session "$dir")
+  check "github owner: $(basename "$dir") has no owner, the line is the old one and the message too" \
+    "$([ "$(cat "$env")" = "$OLD_LINE" ] && [ "$(cat "$WORK/said")" = "ola-workflow: there is no base GitHub token in the keychain, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup" ] && echo 0 || echo 1)"
+done
+out=$(cd "$UNDERSCORE" && bash "$ROOT/hooks/lib/with-token.sh" github merge printenv GH_TOKEN 2>&1); rc=$?
+check "github owner: with-token without an owner says the old text" \
+  "$([ "$rc" = 3 ] && [ "$out" = "ola-workflow: there is no 'merge' token in the keychain, so this command was not run. The human runs: ola-workflow-tokens setup merge" ] && echo 0 || echo 1)"
+store base legacy-base
+env=$(gitlab_session "$UNDERSCORE")
+check "github owner: an invalid owner gets the old key, and nothing of it reaches the line" \
+  "$([ "$(sourced_var "$env" GH_TOKEN)" = legacy-base ] && ! grep -q 'o_x' "$env" && echo 0 || echo 1)"
 
 # ----------------------------------------------------- what the tokens may do
 # The two rights that matter, read from the one table, so that a change to it is a change
