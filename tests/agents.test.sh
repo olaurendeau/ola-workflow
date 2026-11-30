@@ -837,6 +837,32 @@ case $coord in
   *) ko "coordinator: the link rule does not say it writes nothing on the forge" ;;
 esac
 
+# A command given several messages earlier is lost in the human's history: every message that
+# asks the human to run something holds the whole command, never a pointer to an earlier one.
+# The prompt is the only thing that holds it. Read flattened, as above. The rule has to say
+# "whole command" and "Every" message, a code block and absolute paths, forbid the pointer,
+# cover reminders and checkpoints, and give the merge command with the number and full SHA.
+case $coord in
+  *'**Every** message that asks the human to run something holds the **whole command**'*) ok "coordinator: every ask to the human to run something holds the whole command" ;;
+  *) ko "coordinator: does not say every ask to run something holds the whole command" ;;
+esac
+case $coord in
+  *'ready to copy in a code block, with absolute paths'*) ok "coordinator: the command is in a code block, with absolute paths" ;;
+  *) ko "coordinator: does not say the command is in a code block with absolute paths" ;;
+esac
+case $coord in
+  *'even if you already gave it. Never point back at it'*) ok "coordinator: a command already given is given again, never pointed back at" ;;
+  *) ko "coordinator: does not forbid pointing back at a command already given" ;;
+esac
+case $coord in
+  *'a reminder and for a checkpoint (for example *Close*, waiting for CI, `needs-decision`, an `AskUserQuestion`, `ola-workflow-tokens setup` after a 401)'*) ok "coordinator: the rule covers reminders and checkpoints" ;;
+  *) ko "coordinator: the rule does not cover reminders and checkpoints" ;;
+esac
+case $coord in
+  *'the command is the brief'*'with the number and the full SHA'*) ok "coordinator: a merge for the human gives the brief's command, number and full SHA" ;;
+  *) ko "coordinator: a merge for the human does not give the command with number and full SHA" ;;
+esac
+
 # --- The design-reviewer's findings -----------------------------------------------------
 # What the coordinator and the human read from this role is a short list of findings, each
 # tied to a criterion or a state, most severe first. Prose, not proof: what these catch is the
@@ -2330,6 +2356,22 @@ for pair in "integrated:$integrated" "discreet:$discreet"; do
   done
 done
 
+# A pipe replaces the exit code of the command with that of the last program in it: bounding
+# an output with `tail` must not make a failing `make check` read as a success (#268). Both
+# modes say to read the code on the command itself, and name a way to do it.
+for pair in "integrated:$integrated" "discreet:$discreet"; do
+  mode=${pair%%:*}
+  section=$(printf '%s\n' "${pair#*:}" | awk '/^## Keeping context small/{on=1; next} /^## /{on=0} on' | tr '\n' ' ')
+  case $section in
+    *'exit code'*'command itself'*'not on the pipe'*) ok "$mode: the brief says a pipe changes the exit code to read" ;;
+    *) ko "$mode: the brief does not say the exit code is read on the command, not on the pipe" ;;
+  esac
+  case $section in
+    *'$?'*'pipefail'*) ok "$mode: the brief names how to keep the command's exit code" ;;
+    *) ko "$mode: the brief names neither \$? nor pipefail to keep the command's exit code" ;;
+  esac
+done
+
 # The description's shape, stated by the brief for both modes. Read in the section it lives in
 # (from its heading to the next), so another section cannot satisfy it.
 reviewable_of() { printf '%s\n' "$1" | awk '/^## A reviewable pull request/{on=1; next} /^## /{on=0} on'; }
@@ -2541,6 +2583,14 @@ case $step7 in
   *'**PR to merge by you.** PR #<n> is ready (gate held).'*'Merge it, or say what must change.'*)
     ok "coordinator: step 7 says \"PR to merge by you\"" ;;
   *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
+esac
+# The words handed back are not enough: the human has to be able to copy the merge, so the
+# template carries the brief's command, with the number and the SHA, in a code block. The
+# form itself stays in the brief: the no-hard-coded-merge-form check forbids it here.
+case $step7 in
+  *'Merge it, or say what must change."'*'merge command, copied from the brief into a code block with the number and the full SHA'*)
+    ok "coordinator: step 7 gives the brief's merge command in a code block" ;;
+  *) ko "coordinator: step 7 does not give the brief's merge command in a code block" ;;
 esac
 case $step7 in
   *'the profile reserves every merge for the human'*'it touches <path or pattern>'*)

@@ -10,11 +10,20 @@
 # comparisons. The reference is rendered every time and no expected output is committed, so
 # there is nothing here to go stale or to be edited into agreement.
 #
-# The worktree is found by git, not by where this script sits: whoever reviews a later task
-# runs the copy from origin/main against the branch, so that a branch cannot weaken the
-# matrix that judges it.
+# The worktree is found by git, not by where this script sits. What keeps a branch from
+# weakening the matrix that judges it: the CI job checks out this script and scratch.sh from
+# <rev> (the base of the pull request, or the previous head of main) over the branch's own
+# copy, then runs the Makefile target, so the matrix that runs is the one of the base. The
+# same goes for whoever reviews a task by hand: run the copy from origin/main against the
+# branch. The workflow and the Makefile target come from the branch and are paths the human
+# merges: this is why the explanation lives here, in a file the base always supplies, and
+# not beside the job.
 #
-# Exit 0: no difference. 1: some. 2: the matrix itself cannot be trusted — <rev> is not an
+# A difference meant is marked in scripts/brief-intended-differences (see "The differences
+# meant" below): shown, counted apart, not a failure, and only in the pull request that adds
+# the line.
+#
+# Exit 0: no difference, or only marked ones. 1: some. 2: the matrix itself cannot be trusted — <rev> is not an
 # ancestor of HEAD (a branch behind would show another pull request's change as its own), a
 # case did not render on the <rev> side, or nothing could be set up. A matrix that renders
 # nothing is identical to everything, so a case with fewer than 20 lines of stdout on the
@@ -169,8 +178,41 @@ render() {
   echo $? >"$prefix.rc"
 }
 
+# --- The differences meant ----------------------------------------------------------------
+# A pull request that changes the brief on purpose says which cases it changes, in
+# scripts/brief-intended-differences: one `C05 why` per line, `#` for a comment. Only the
+# lines this branch adds to <rev>'s file count, compared line by line (the code and its
+# reason), not by case: once the request is merged its lines are in <rev> and excuse
+# nothing more, so a marker cannot stay behind to hide the next drift, and a later request
+# that changes C05 again says so with a line of its own, new or replacing the old one. A
+# line naming no case, or giving no reason, stops the matrix: a typo must not pass for a
+# marker. The file is read from the worktree, like the brief it judges.
+MARKERS=scripts/brief-intended-differences
+MARKS=""        # the lines this branch adds, one `C05 why` each
+INTENDED=" "    # the codes of those lines, between spaces
+if [ -f "$top/$MARKERS" ]; then
+  ALREADY=$'\n'   # the lines of <rev>'s file, each between newlines
+  while read -r code reason; do
+    case $code in "" | "#"*) continue ;; esac
+    ALREADY="$ALREADY$code $reason"$'\n'
+  done < <(git show "$rev:$MARKERS" 2>/dev/null)
+  while read -r code reason; do
+    case $code in "" | "#"*) continue ;; esac
+    case " ${IDS[*]} " in
+      *" $code "*) ;;
+      *) echo "brief-equivalence: $MARKERS names '$code', which is not a case of the matrix" >&2; exit 2 ;;
+    esac
+    [ -n "$reason" ] || { echo "brief-equivalence: $MARKERS: $code has no reason" >&2; exit 2; }
+    case $ALREADY in
+      *$'\n'"$code $reason"$'\n'*) ;;
+      *) MARKS="$MARKS$code $reason"$'\n'; INTENDED="$INTENDED$code " ;;
+    esac
+  done <"$top/$MARKERS"
+fi
+
 compared=0
 different=0
+intended=0
 untrusted=0
 OUTPUT=$WORK/runs
 mkdir "$OUTPUT"
@@ -209,16 +251,24 @@ while [ "$i" -lt "${#IDS[@]}" ]; do
     for part in out err rc; do
       if ! cmp -s "$base.ref.$part" "$base.new.$part"; then
         if [ "$this" = 0 ]; then
-          echo "== $id $slug ($locale) differs"
+          case $INTENDED in
+            *" $id "*) echo "== $id $slug ($locale) differs (intended: $(printf '%s' "$MARKS" | sed -n "s/^$id //p" | head -n 1))" ;;
+            *) echo "== $id $slug ($locale) differs" ;;
+          esac
         fi
         this=1
         diff -u -L "$rev $id $locale $part" -L "worktree $id $locale $part" "$base.ref.$part" "$base.new.$part"
       fi
     done
-    different=$((different + this))
+    case $INTENDED in
+      *" $id "*) intended=$((intended + this)) ;;
+      *) different=$((different + this)) ;;
+    esac
   done
 done
 
-echo "$compared comparisons, $different different"
+summary="$compared comparisons, $different different"
+[ "$intended" = 0 ] || summary="$summary, $intended intended"
+echo "$summary"
 [ "$untrusted" = 0 ] || exit 2
 [ "$different" = 0 ]

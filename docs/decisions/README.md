@@ -42,3 +42,4 @@ number of the entry that replaces it), Date, Context, Decision, Consequences, Ev
 | [0015](0015-glab-forms-and-granular-pat-measured.md) | The glab forms for status and merge hold; a granular PAT writes as its owner, one without Commit: Read is refused the status list, and merge is a separate permission | accepted | 2026-11-25 |
 | [0016](0016-who-approves-each-step-is-a-profile-key.md) | Who approves each step is a key of the profile | accepted | 2026-11-27 |
 | [0017](0017-the-github-release-is-a-third-elevated-form-on-the-merge-token.md) | La release GitHub, troisième forme élevée, sur le jeton de fusion | accepted | 2026-11-28 |
+| [0018](0018-github-tokens-per-owner.md) | Les jetons GitHub, un jeu par propriétaire, avec repli sur l'ancienne clé | accepted | 2026-11-30 |
