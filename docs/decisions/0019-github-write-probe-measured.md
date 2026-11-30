@@ -15,7 +15,7 @@ Epic #247 (one set of GitHub tokens per owner) has the session make one call at 
 Where and when. github.com, `gh version 2.106.0 (2026-11-25)`, run by the human on 2026-11-30; the whole output is below. The conditions, as they were:
 
 - the repository every token reaches is `olaurendeau/ola-workflow`, public; the base token acts as `olaurendeau`;
-- the "readonly" token was the existing `ola-workflow-review` token: metadata read and statuses write, no pull requests (M01);
+- the "readonly" token was the existing `ola-workflow-review` token, whose permissions are metadata read and statuses write, no pull requests (`hooks/lib/github-tokens.sh:33`; M01 only says it acts as `olaurendeau`). The script asks for a readonly token with Pull requests and Issues read (`scripts/spike/github-write-probe.sh:46`), which this token lacks: a token that covers them with `pull_requests=read` was never measured, and what it answers to the probe is not established here;
 - no organisation token was given (M01). The organisation repository, `incubateur-territoires/vaultwarden-scalingo`, is public and not covered by the base token: it is the real case of the epic, a token made for another owner on a public repository of an organisation. M02 reproduced the refusal there: 403 "Resource not accessible by personal access token". Without an organisation token, no effect was established there with a token that can write;
 - no private repository was measured;
 - the last line of the output lists what the script does not measure: an organisation's pending approval of a token, and GitHub Enterprise.
@@ -36,7 +36,7 @@ The code of the status line is read this way:
 | 403 | `cannot` | M03: the readonly token on `olaurendeau/ola-workflow` answers 403; the base token on `incubateur-territoires/vaultwarden-scalingo` answers 403 |
 | anything else | `unknown` | no status line (M05: with a proxy to a closed port `gh` prints none and exits 1), 401, 404, 410, 5xx, a redirect |
 
-404 stays `unknown`. It would be `cannot` only if the measure of base/r3 (the base token on the organisation repository) confirmed it, and that measure gave 403 for candidate 3, not 404: this run did not observe a 404 for the chosen form. The script also refused the candidates whose 404 cannot be told apart from a repository the token does not cover, which is why five of the six failed.
+404 stays `unknown`. It would be `cannot` only if the measure of base/r3 (the base token on the organisation repository) confirmed it, and that measure gave 403 for candidate 3, not 404: this run did not observe a 404 for the chosen form. The script also refused the candidates whose 404 cannot be told apart from a repository the token does not cover: four of the six (candidates 1, 4, 5 and 6) failed for that reason, and candidate 2 failed because the readonly token answered 422, not 403.
 
 The absence of effect is established by M04 with a token that can write: the base token on `olaurendeau/ola-workflow` answered 422 and the snapshot before and after the call is "same" (issues and pull requests, labels, first event, `updated_at`). An empty body is refused as invalid before GitHub creates a pull request.
 
