@@ -40,16 +40,35 @@ jobs:
       - name: Validate the plugin and marketplace manifests
         run: make validate
 
-  # The check to require on main later: matrix-free, but one name for the three jobs.
+  # Not in `make check`: it takes about as long as `make test` alone (see the Makefile).
+  # It compares the brief rendered by this commit with the one of the commit it builds on:
+  # the base of the pull request, or the previous head of main. A difference fails the job
+  # unless the pull request marks the case in scripts/brief-intended-differences.
+  equivalence:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The reference revision has to be in the repository, and an ancestor of HEAD.
+          fetch-depth: 0
+      - name: Compare the brief with the one of the base
+        env:
+          REV: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # The matrix of the base judges the branch, so that a branch cannot weaken it.
+          git checkout "$REV" -- scripts/brief-equivalence.sh scripts/scratch.sh
+          make equivalence REV="$REV"
+
+  # The check to require on main later: matrix-free, but one name for the four jobs.
   # `always()` keeps it from being skipped, since a skipped required check counts as passing.
   checks:
     if: always()
-    needs: [lint, tests, manifests]
+    needs: [lint, tests, manifests, equivalence]
     runs-on: ubuntu-latest
     steps:
       - name: All jobs passed
         env:
-          RESULTS: ${{ needs.lint.result }} ${{ needs.tests.result }} ${{ needs.manifests.result }}
+          RESULTS: ${{ needs.lint.result }} ${{ needs.tests.result }} ${{ needs.manifests.result }} ${{ needs.equivalence.result }}
         run: |
           echo "Results: $RESULTS"
           for result in $RESULTS; do

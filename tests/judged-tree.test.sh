@@ -80,6 +80,32 @@ case $val in
   *) ok "validate: never names the other tree" ;;
 esac
 
+# `equivalence` is not in `check`, but it is a step like the others: the script it runs reads
+# the repository it is started in (`git rev-parse --show-toplevel`), so it has to be started
+# in the Makefile's tree, by that tree's path — a relative `scripts/brief-equivalence.sh`
+# judged A's brief under B's Makefile, the #264 defect again.
+eq=$(cd "$A" && mk -n -f "$B/Makefile" equivalence REV=abc123 2>&1 | grep -F 'brief-equivalence.sh')
+case $eq in
+  *"cd \"$B\" &&"*"\"$B/scripts/brief-equivalence.sh\" \"abc123\""*) ok "equivalence: starts the script of the Makefile's tree, in that tree, with REV" ;;
+  *) ko "equivalence: B's Makefile run from A does not run B's script in B: $eq" ;;
+esac
+case $eq in
+  *"$A"*) ko "equivalence: B's Makefile run from A names A: $eq" ;;
+  *) ok "equivalence: B's Makefile run from A never names A" ;;
+esac
+eq=$(cd "$B" && mk -n equivalence 2>&1 | grep -F 'brief-equivalence.sh')
+case $eq in
+  *"\"$B/scripts/brief-equivalence.sh\" \"origin/main\""*) ok "equivalence: REV defaults to origin/main (what the CI job and the doc run, from the root)" ;;
+  *) ko "equivalence: from the root, does not default REV to origin/main: $eq" ;;
+esac
+# .PHONY, so that a file of that name never makes it "up to date". Read from make's database,
+# since `tree` as a prerequisite would remake it anyway and hide the omission.
+phony=$(cd "$B" && mk -pn 2>/dev/null | grep -E '^\.PHONY:')
+case " $phony " in
+  *" equivalence "*) ok "equivalence: is .PHONY" ;;
+  *) ko "equivalence: is not .PHONY: $phony" ;;
+esac
+
 # --- `tree` says which tree is judged, and refuses nobody ------------------------------------
 # `make -C <worktree> check` from another checkout is a legitimate way to judge that worktree
 # (it worked before #264), and a launcher that sets the working directory without a shell
