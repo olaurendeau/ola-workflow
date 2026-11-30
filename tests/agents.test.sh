@@ -2356,6 +2356,22 @@ for pair in "integrated:$integrated" "discreet:$discreet"; do
   done
 done
 
+# A pipe replaces the exit code of the command with that of the last program in it: bounding
+# an output with `tail` must not make a failing `make check` read as a success (#268). Both
+# modes say to read the code on the command itself, and name a way to do it.
+for pair in "integrated:$integrated" "discreet:$discreet"; do
+  mode=${pair%%:*}
+  section=$(printf '%s\n' "${pair#*:}" | awk '/^## Keeping context small/{on=1; next} /^## /{on=0} on' | tr '\n' ' ')
+  case $section in
+    *'exit code'*'command itself'*'not on the pipe'*) ok "$mode: the brief says a pipe changes the exit code to read" ;;
+    *) ko "$mode: the brief does not say the exit code is read on the command, not on the pipe" ;;
+  esac
+  case $section in
+    *'$?'*'pipefail'*) ok "$mode: the brief names how to keep the command's exit code" ;;
+    *) ko "$mode: the brief names neither \$? nor pipefail to keep the command's exit code" ;;
+  esac
+done
+
 # The description's shape, stated by the brief for both modes. Read in the section it lives in
 # (from its heading to the next), so another section cannot satisfy it.
 reviewable_of() { printf '%s\n' "$1" | awk '/^## A reviewable pull request/{on=1; next} /^## /{on=0} on'; }
