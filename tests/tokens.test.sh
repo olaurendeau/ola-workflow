@@ -711,7 +711,7 @@ printf '%s\\n' "\$*" >>"$WORK/opened"
 EOF
 cat >"$WORK/bin/gh" <<EOF
 #!/usr/bin/env bash
-[ "\$GH_TOKEN" = gh-merge-token ] || exit 1
+case \$GH_TOKEN in gh-expired) exit 1 ;; gh-*) ;; *) exit 1 ;; esac
 case " \$* " in
   *" -i "*) printf 'HTTP/2.0 200 OK\\r\\ngithub-authentication-token-expiration: 2099-01-01 00:00:00 UTC\\r\\n\\r\\n{}\\n' ;;
   *) echo octo ;;
@@ -766,25 +766,28 @@ mentions() { # mentions <text> <needle…> → 0 when the text holds each of the
   echo 0
 }
 
-# --- GitHub: what `url`, `setup` and `status` print and store does not change.
+# --- GitHub: one set of tokens per owner (the fuller tests are with the owner's session, below).
 fresh
-check "tokens github: url base" "$(is "$(tokens "$NOWHERE" url base)" 'https://github.com/settings/personal-access-tokens/new?name=ola-workflow+base&description=every+agent%3B+cannot+merge+or+write+a+status&expires_in=90&metadata=read&contents=read&pull_requests=write&issues=write&statuses=read&actions=read')"
-check "tokens github: url merge" "$(is "$(tokens "$GH_REMOTE" url merge)" "https://github.com/settings/personal-access-tokens/new?name=ola-workflow+merge&description=the+coordinator%27s+gh+pr+merge+only&expires_in=90&metadata=read&contents=write&pull_requests=write")"
-check "tokens github: url review" "$(is "$(tokens "$GITHUB" url review)" "https://github.com/settings/personal-access-tokens/new?name=ola-workflow+review&description=the+pr-reviewer%27s+review+status+only&expires_in=90&metadata=read&statuses=write")"
-OUT=$(printf 'gh-merge-token\n' | tokens "$NOWHERE" setup merge)
+check "tokens github: url base, for the owner of the project, with the form pre-filled for it" "$(is "$(tokens "$GH_REMOTE" url base)" 'https://github.com/settings/personal-access-tokens/new?name=ola-workflow+base+o&description=every+agent%3B+cannot+merge+or+write+a+status&target_name=o&expires_in=90&metadata=read&contents=read&pull_requests=write&issues=write&statuses=read&actions=read')"
+check "tokens github: url merge, outside a project, for the owner given" "$(is "$(tokens "$NOWHERE" url merge --owner Acme)" "https://github.com/settings/personal-access-tokens/new?name=ola-workflow+merge+acme&description=the+coordinator%27s+gh+pr+merge+only&target_name=acme&expires_in=90&metadata=read&contents=write&pull_requests=write")"
+check "tokens github: url review, --owner first or last" "$(is "$(tokens "$GH_REMOTE" --owner acme url review)" "https://github.com/settings/personal-access-tokens/new?name=ola-workflow+review+acme&description=the+pr-reviewer%27s+review+status+only&target_name=acme&expires_in=90&metadata=read&statuses=write")"
+OUT=$(printf 'gh-merge-token\n' | tokens "$GH_REMOTE" setup merge)
 RC=$?
-WANT="== merge — the coordinator's gh pr merge only
+WANT="== merge (owner: o) — the coordinator's gh pr merge only
+   On the form, set 'Resource owner' to: o
+   Then choose 'Only select repositories' and pick each project of o that has a profile.
    Permissions: metadata=read contents=write pull_requests=write
-   On the form, choose 'Only select repositories' and pick each project that has a profile.
-   https://github.com/settings/personal-access-tokens/new?name=ola-workflow+merge&description=the+coordinator%27s+gh+pr+merge+only&expires_in=90&metadata=read&contents=write&pull_requests=write
+   https://github.com/settings/personal-access-tokens/new?name=ola-workflow+merge+o&description=the+coordinator%27s+gh+pr+merge+only&target_name=o&expires_in=90&metadata=read&contents=write&pull_requests=write
    Paste the token at the prompt (twice; nothing is echoed).
-   stored.
+   stored as ola-workflow-merge-o.
 
-base    missing — ola-workflow-tokens setup base
+Owner o (this project: o/r)
+base    missing — ola-workflow-tokens setup --owner o base
 merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC
-review  missing — ola-workflow-tokens setup review"
-check "tokens github: setup merge prints and stores as before" "$(is "$OUT" "$WANT")"
-check "tokens github: the token is kept at the account of GitHub" "$(is "$(cat "$KEYCHAIN/ola-workflow-merge")" gh-merge-token)"
+review  missing — ola-workflow-tokens setup --owner o review"
+check "tokens github: setup merge prints, stores under the owner's service, and shows the owner's status" "$(is "$OUT" "$WANT")"
+check "tokens github: the token is kept under the owner's service, and under no other" \
+  "$([ "$(cat "$KEYCHAIN/ola-workflow-merge-o")" = gh-merge-token ] && [ ! -e "$KEYCHAIN/ola-workflow-merge" ] && echo 0 || echo 1)"
 check "tokens github: no glab call" "$([ ! -e "$WORK/glab.log" ] && echo 0 || echo 1)"
 
 # --- GitLab: the pages, for gitlab.com and for a self-hosted host, never a github.com URL.
@@ -1241,6 +1244,210 @@ check "run.sh: a suite it runs finds nothing in the keychain, even when the mach
 check "run.sh: a suite's own fake security is still the first, with the one of run.sh right behind it" \
   "$(printf '%s\n' "$out" | grep -qx 'ok its own security is first: own' && printf '%s\n' "$out" | grep -qx "ok behind it, run.sh's security finds nothing: exit 44" && echo 0 || echo 1)"
 forget_all
+
+# ----------------------------------------- ola-workflow-tokens: setup, url and status per owner
+# The command is the human's: the fake `security` stores what is pasted on its standard input,
+# the fake `open` writes down the address it was given, the fake `gh` knows the tokens `gh-*`.
+OWNER_ORG_URL='https://github.com/settings/personal-access-tokens/new?name=ola-workflow+base+incubateur-territoires&description=every+agent%3B+cannot+merge+or+write+a+status&target_name=incubateur-territoires&expires_in=90&metadata=read&contents=read&pull_requests=write&issues=write&statuses=read&actions=read'
+
+# GitHub limits the name of a token to 40 characters. The one pre-filled is
+# `ola-workflow <kind> <owner>`; the owner is cut so that it fits, from its end, and the
+# service in the keychain, which does not depend on the name, keeps the whole owner.
+name_of() { # name_of <url> → the pre-filled name, spaces restored
+  printf '%s' "$1" | sed -n 's/.*[?&]name=\([^&]*\).*/\1/p' | tr '+' ' '
+}
+for n in 20 21 22 23; do
+  owner=$(printf 'abcdefghijklmnopqrstuvwxyz' | cut -c1-$n)
+  for kind in base merge review; do
+    URL=$(tokens "$NOWHERE" url "$kind" --owner "$owner")
+    NAME=$(name_of "$URL")
+    want="ola-workflow $kind $owner"
+    want=${want:0:40}
+    check "tokens owner: the name for $kind and an owner of $n characters fits in 40, cut at its end ($(printf '%s' "$NAME" | wc -c | tr -d ' '))" \
+      "$([ "${#NAME}" -le 40 ] && [ "$NAME" = "$want" ] && printf '%s' "$URL" | grep -qF "&target_name=$owner&" && echo 0 || echo 1)"
+  done
+done
+URL=$(tokens "$NOWHERE" url review --owner incubateur-territoires)
+check "tokens owner: url review for incubateur-territoires is cut to 40 characters, the resource owner whole" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow review incubateur-territoir' ] && printf '%s' "$URL" | grep -qF '&target_name=incubateur-territoires&' && echo 0 || echo 1)"
+URL=$(tokens "$NOWHERE" url merge --owner incubateur-territoires)
+check "tokens owner: url merge for incubateur-territoires is cut to 40 characters" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow merge incubateur-territoire' ] && echo 0 || echo 1)"
+URL=$(tokens "$NOWHERE" url base --owner incubateur-territoires)
+check "tokens owner: url base for incubateur-territoires fits whole in 40 characters" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow base incubateur-territoires' ] && echo 0 || echo 1)"
+fresh
+OUT=$(printf 'gh-x\n' | tokens "$NOWHERE" setup review --owner incubateur-territoires)
+check "tokens owner: setup review for a 22-character owner opens the cut name and stores under the whole owner" \
+  "$([ "$(name_of "$(cat "$WORK/opened")")" = 'ola-workflow review incubateur-territoir' ] && [ "$(cat "$KEYCHAIN/ola-workflow-review-incubateur-territoires" 2>/dev/null)" = gh-x ] && printf '%s\n' "$OUT" | grep -qx '   stored as ola-workflow-review-incubateur-territoires.' && echo 0 || echo 1)"
+
+# H1: the four lines, in order, the address, the service.
+fresh
+OUT=$(printf 'gh-org-base\n' | tokens "$ORG" setup base)
+RC=$?
+WANT="== base (owner: incubateur-territoires) — every agent; cannot merge or write a status
+   On the form, set 'Resource owner' to: incubateur-territoires
+   Then choose 'Only select repositories' and pick each project of incubateur-territoires that has a profile.
+   Permissions: metadata=read contents=read pull_requests=write issues=write statuses=read actions=read
+   $OWNER_ORG_URL
+   Paste the token at the prompt (twice; nothing is echoed).
+   stored as ola-workflow-base-incubateur-territoires.
+
+Owner incubateur-territoires (this project: incubateur-territoires/foo)
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+merge   missing — ola-workflow-tokens setup --owner incubateur-territoires merge
+review  missing — ola-workflow-tokens setup --owner incubateur-territoires review"
+check "tokens owner: setup base in a project of an organisation, word for word" "$(is "$OUT" "$WANT")"
+check "tokens owner: the service created is the owner's, in lower case, and no other" \
+  "$([ "$(cat "$KEYCHAIN/ola-workflow-base-incubateur-territoires")" = gh-org-base ] && [ "$(ls "$KEYCHAIN")" = ola-workflow-base-incubateur-territoires ] && echo 0 || echo 1)"
+check "tokens owner: the form opened is pre-filled with the name and the resource owner" "$(is "$(cat "$WORK/opened")" "$OWNER_ORG_URL")"
+check "tokens owner: the token is in no printed line" "$(printf '%s' "$OUT" | grep -q 'gh-org-base' && echo 1 || echo 0)"
+check "tokens owner: the four lines of the specification come in its order" \
+  "$(printf '%s\n' "$OUT" | grep -n '^== base\|Resource owner\|Then choose\|stored as' | cut -d: -f1 | tr '\n' ' ' | grep -q '^1 2 3 7 $' && echo 0 || echo 1)"
+
+# --owner names the owner whatever the folder, in any case, anywhere among the arguments.
+fresh
+OUT=$(printf 'gh-x\n' | tokens "$ORG" setup --owner Olaurendeau merge)
+check "tokens owner: --owner is lower-cased, stored for that owner, the header has no project" \
+  "$([ "$(cat "$KEYCHAIN/ola-workflow-merge-olaurendeau" 2>/dev/null)" = gh-x ] && printf '%s\n' "$OUT" | grep -q '^Owner olaurendeau$' && echo 0 || echo 1)"
+fresh
+OUT=$(printf 'gh-x\n' | tokens "$NOWHERE" setup review --owner acme)
+check "tokens owner: --owner after the kind, outside a project" \
+  "$([ "$(cat "$KEYCHAIN/ola-workflow-review-acme" 2>/dev/null)" = gh-x ] && echo 0 || echo 1)"
+fresh
+OUT=$(printf 'gh-x\n' | tokens "$ORG" setup --owner incubateur-territoires merge)
+check "tokens owner: --owner naming the project's owner keeps the project in the header" \
+  "$(printf '%s\n' "$OUT" | grep -q '^Owner incubateur-territoires (this project: incubateur-territoires/foo)$' && echo 0 || echo 1)"
+
+# Refusals: the text word for word, code 2, nothing stored, the form not opened.
+fresh
+for bad in 'a b' '../x' '' 'a/b' 'o_x' 'Ab c'; do
+  OUT=$(printf 'gh-x\n' | tokens "$ORG" setup --owner "$bad" base)
+  RC=$?
+  check "tokens owner: setup --owner '$bad' is refused, code 2, nothing stored, nothing opened" \
+    "$([ "$RC" = 2 ] && [ "$OUT" = "ola-workflow-tokens: '$bad' is not a GitHub owner name." ] && [ -z "$(ls "$KEYCHAIN")" ] && [ ! -e "$WORK/opened" ] && echo 0 || echo 1)"
+  OUT=$(tokens "$ORG" url base --owner "$bad")
+  RC=$?
+  check "tokens owner: url --owner '$bad' is refused the same way" \
+    "$([ "$RC" = 2 ] && [ "$OUT" = "ola-workflow-tokens: '$bad' is not a GitHub owner name." ] && echo 0 || echo 1)"
+done
+OUT=$(tokens "$ORG" status --owner 'a b')
+RC=$?
+check "tokens owner: status --owner 'a b' is refused the same way" "$([ "$RC" = 2 ] && [ "$OUT" = "ola-workflow-tokens: 'a b' is not a GitHub owner name." ] && echo 0 || echo 1)"
+OUT=$(tokens "$ORG" setup base --owner)
+RC=$?
+check "tokens owner: --owner with no value is a usage error, code 2" "$([ "$RC" = 2 ] && [ -z "$(ls "$KEYCHAIN")" ] && echo 0 || echo 1)"
+
+OUT=$(tokens "$ORG" bogus; echo "rc=$?")
+RC=${OUT##*rc=}
+OUT=${OUT%rc=*}
+BLANK_END=0
+case $OUT in *$'\n\n') BLANK_END=1 ;; esac
+check "tokens owner: usage says the three commands and ends on text, not on an empty line, code 2" \
+  "$([ "$RC" = 2 ] && [ "$BLANK_END" = 0 ] && printf '%s\n' "$OUT" | grep -q -- '--owner <owner>' && echo 0 || echo 1)"
+
+NO_PROFILE="ola-workflow-tokens: no owner: this folder has no ola-workflow profile. Run it in a project, or pass --owner <owner>."
+NO_REMOTE_OWNER="ola-workflow-tokens: no owner: this project's remote names no GitHub owner. Pass --owner <owner>."
+OUT=$(printf 'gh-x\n' | tokens "$NOWHERE" setup base)
+RC=$?
+check "tokens owner: setup outside a project and without --owner is refused, code 2" \
+  "$([ "$RC" = 2 ] && [ "$OUT" = "$NO_PROFILE" ] && [ -z "$(ls "$KEYCHAIN")" ] && [ ! -e "$WORK/opened" ] && echo 0 || echo 1)"
+OUT=$(tokens "$NOWHERE" url base)
+RC=$?
+check "tokens owner: url outside a project and without --owner is refused, code 2" "$([ "$RC" = 2 ] && [ "$OUT" = "$NO_PROFILE" ] && echo 0 || echo 1)"
+for dir in "$GITHUB" "$UNDERSCORE" "$LOCALPATH" "$SUBGROUP"; do
+  OUT=$(printf 'gh-x\n' | tokens "$dir" setup base)
+  RC=$?
+  check "tokens owner: setup in $(basename "$dir"), whose remote names no owner, is refused, code 2, nothing stored" \
+    "$([ "$RC" = 2 ] && [ "$OUT" = "$NO_REMOTE_OWNER" ] && [ -z "$(ls "$KEYCHAIN")" ] && [ ! -e "$WORK/opened" ] && echo 0 || echo 1)"
+  OUT=$(tokens "$dir" url base)
+  RC=$?
+  check "tokens owner: url in $(basename "$dir") is refused the same way" "$([ "$RC" = 2 ] && [ "$OUT" = "$NO_REMOTE_OWNER" ] && echo 0 || echo 1)"
+done
+OUT=$(printf 'gh-x\n' | tokens "$GITHUB" setup --owner acme base)
+check "tokens owner: --owner makes setup work in a project whose remote names no owner" \
+  "$([ "$(cat "$KEYCHAIN/ola-workflow-base-acme" 2>/dev/null)" = gh-x ] && echo 0 || echo 1)"
+
+# An interrupted setup stores nothing for that kind.
+fresh
+OUT=$(tokens "$ORG" setup base </dev/null)
+RC=$?
+check "tokens owner: an interrupted setup says 'not stored', code 1, and keeps nothing" \
+  "$([ "$RC" = 1 ] && printf '%s\n' "$OUT" | tail -n 1 | grep -qx '   not stored' && [ -z "$(ls "$KEYCHAIN")" ] && echo 0 || echo 1)"
+
+# GitLab: --owner is not for it.
+for sub in "setup base" "url base" "status"; do
+  # shellcheck disable=SC2086
+  OUT=$(tokens "$GL" $sub --owner acme)
+  RC=$?
+  check "tokens owner: '$sub --owner' in a GitLab project is a usage error, code 2" "$([ "$RC" = 2 ] && echo 0 || echo 1)"
+done
+
+# H4, H6: status says the truth per owner.
+fresh
+store_owner base incubateur-territoires gh-org-base
+store_owner merge incubateur-territoires gh-expired
+store base gh-legacy-base
+store review gh-legacy-review
+OUT=$(tokens "$ORG" status)
+RC=$?
+WANT="Owner incubateur-territoires (this project: incubateur-territoires/foo)
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+merge   present, but GitHub rejects it (expired or revoked?)
+review  missing — ola-workflow-tokens setup --owner incubateur-territoires review
+base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+review (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC"
+check "tokens owner: status in a project, the owner's keys first, then the old ones that exist, word for word" "$(is "$OUT" "$WANT")"
+check "tokens owner: ... and fails when a line is missing or rejected" "$(is "$RC" 1)"
+
+# A key missing for the owner is missing even when the old key serves as a fallback; and a
+# healthy owner, with no old key at all, is silent about the old ones and succeeds.
+fresh
+store base gh-legacy-base
+OUT=$(tokens "$ORG" status)
+check "tokens owner: the owner's key missing is said, though the old one serves" \
+  "$(printf '%s\n' "$OUT" | grep -qx 'base    missing — ola-workflow-tokens setup --owner incubateur-territoires base' && printf '%s\n' "$OUT" | grep -q '^base (no owner) ok' && echo 0 || echo 1)"
+fresh
+for kind in base merge review; do store_owner "$kind" olaurendeau gh-$kind; done
+OUT=$(tokens "$PERSO" status)
+RC=$?
+WANT="Owner olaurendeau (this project: olaurendeau/bar)
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+review  ok, acts as octo, expires 2099-01-01 00:00:00 UTC"
+check "tokens owner: status of a healthy owner, no old key shown, code 0" "$([ "$OUT" = "$WANT" ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
+
+# --owner for another owner, in a project or outside: the header has no project.
+OUT=$(tokens "$PERSO" status --owner Incubateur-Territoires)
+check "tokens owner: status --owner for another owner has no project in the header, and checks that owner" \
+  "$([ "$(printf '%s\n' "$OUT" | head -n 1)" = 'Owner incubateur-territoires' ] && printf '%s\n' "$OUT" | grep -qx 'base    missing — ola-workflow-tokens setup --owner incubateur-territoires base' && echo 0 || echo 1)"
+OUT=$(tokens "$NOWHERE" status --owner olaurendeau)
+RC=$?
+check "tokens owner: status --owner works outside a project" \
+  "$([ "$(printf '%s\n' "$OUT" | head -n 1)" = 'Owner olaurendeau' ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
+
+# Outside a project, without --owner: the old keys, then the sentence.
+fresh
+store base gh-legacy-base
+OUT=$(tokens "$NOWHERE" status)
+RC=$?
+WANT="base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+Run it in a project, or pass --owner <owner>, to check a token for an owner."
+check "tokens owner: status outside a project shows the old keys and the sentence, code 0" "$([ "$OUT" = "$WANT" ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
+fresh
+OUT=$(tokens "$NOWHERE" status)
+RC=$?
+check "tokens owner: ... with no old key, only the sentence" \
+  "$([ "$OUT" = 'Run it in a project, or pass --owner <owner>, to check a token for an owner.' ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
+store base gh-expired
+OUT=$(tokens "$NOWHERE" status)
+RC=$?
+check "tokens owner: ... an old key GitHub rejects fails status" \
+  "$(printf '%s\n' "$OUT" | grep -qx 'base (no owner) present, but GitHub rejects it (expired or revoked?)' && [ "$RC" = 1 ] && echo 0 || echo 1)"
+OUT=$(tokens "$GITHUB" status)
+RC=$?
+check "tokens owner: a project whose remote names no owner has no owner to check, and is told so, not to run it in a project" \
+  "$([ "$(printf '%s\n' "$OUT" | tail -n 1)" = "This project's remote names no GitHub owner. Pass --owner <owner> to check a token for an owner." ] && ! printf '%s' "$OUT" | grep -q 'Run it in a project' && [ "$RC" = 1 ] && echo 0 || echo 1)"
 
 # ----------------------------------------------------- what the tokens may do
 # The two rights that matter, read from the one table, so that a change to it is a change

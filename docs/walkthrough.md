@@ -50,7 +50,8 @@ page, until the revision is approved.
 
 - **Produces:** a verdict on the design, recorded in the epic.
 - **You decide:** when the designer disputes a finding, or one survives two cycles, you
-  rule, and the answer is recorded in the epic.
+  rule, and the answer is recorded in the epic. If the project's profile says so, the design
+  is also yours to approve once the reviewer has ([Approval](configuration.md#approval)).
 
 ## 4. architect — splits the work
 
@@ -61,7 +62,8 @@ issue labelled `task`, a sub-issue of the epic.
 - **Produces:** the tasks, in dependency order.
   Example: one task for the filter itself, one for the words, if they are separate.
 - **You decide:** nothing routine. A task that needs a new runtime dependency, or a major
-  version upgrade, is yours to approve.
+  version upgrade, is yours to approve. If the project's profile says so, the split is yours
+  to approve before any task is created ([Approval](configuration.md#approval)).
 
 ## 5. developer — builds one task
 
@@ -129,16 +131,18 @@ pull request is no longer ready: a new head SHA, a branch behind the base, a rev
 blocks.
 
 - **Produces:** the merged pull request, and the report.
-- **You decide:** every merge it hands you; and, always, whether to release and which
-  version. A release is yours to decide and yours to do.
+- **You decide:** every merge it hands you; and whether to release and which
+  version. Unless the profile says otherwise ([Approval](configuration.md#approval)), a
+  release is yours to decide and yours to do.
 
 ## What GitHub refuses, and what nothing enforces
 
 GitHub refuses two acts to every role but the one that owns them: merging a pull request to
 anyone but the coordinator, and writing a commit status to anyone but the pr-reviewer. The
-rest — pushing to the base branch, tagging, publishing — is carried by the agents' rules and
-by nothing else. [What it does not stop](github-tokens.md#what-it-does-not-stop) says what
-that leaves open, and why; it is the one place that says it.
+rest — pushing to the base branch, tagging, and publishing a release once the profile sets
+`approval.release` — is carried by the agents' rules and by nothing else.
+[What it does not stop](github-tokens.md#what-it-does-not-stop) says what that leaves open,
+and why; it is the one place that says it.
 
 ## When a step is interrupted
 

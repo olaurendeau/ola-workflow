@@ -1,4 +1,4 @@
-# La release GitHub, troisième forme élevée, sur le jeton de fusion
+# The GitHub release is a third elevated form, on the merge token
 
 ## Status
 
