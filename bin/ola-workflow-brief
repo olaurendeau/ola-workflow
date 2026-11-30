@@ -228,6 +228,8 @@ state_is() { # state_is <state> <one of...> → 0 when the state is one of them
   for s in "${@:2}"; do [ "$1" = "$s" ] && return 0; done
   return 1
 }
+release_chain() { [ "$mode" = integrated ] && state_is "$1" human; }
+release_is_current() { state_is "$1" omitted invalid || { [ "$mode" != integrated ] && state_is "$1" human; }; }
 flag approval ola_profile_has approval "$dir"
 # The state of a step is read by one jq over the profile itself, not through `get`: `get`
 # unpacks an array of scalars (["agent"] would read as agent) and its command substitution
@@ -280,9 +282,12 @@ for step in design architecture release merge; do
       flag approval_merge_gated state_is "$state" omitted when
       ;;
     release)
-      flag approval_release_human state_is "$state" human
+      # Discreet publishes nothing on the forge and its hook accepts no release command: the
+      # chain a human may ask for does not exist there, so the list says what it says without
+      # the key, whatever the key says. The block of who approves is integrated only, as ever.
+      flag approval_release_human release_chain "$state"
       flag approval_release_agent state_is "$state" agent
-      flag approval_release_current state_is "$state" omitted invalid
+      flag approval_release_current release_is_current "$state"
       flag approval_release_elevated state_is "$state" agent human
       flag approval_release_not_elevated state_is "$state" omitted invalid
       ;;
