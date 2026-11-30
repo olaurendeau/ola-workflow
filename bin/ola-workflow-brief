@@ -283,8 +283,12 @@ for step in design architecture release merge; do
       ;;
     release)
       # Discreet publishes nothing on the forge and its hook accepts no release command: the
-      # chain a human may ask for does not exist there, so the list says what it says without
-      # the key, whatever the key says. The block of who approves is integrated only, as ever.
+      # chain a human may ask for does not exist there, so "human" reads as it does without the
+      # key: the escalation list keeps "the release is the human's act". "agent" is the one
+      # value that changes that list: it drops the Release bullet, since the coordinator decides
+      # nothing here and no bullet is then left to say the human does. In every case the line
+      # of who approves says "nothing is published on the forge here": that block shows in
+      # discreet mode too, and only the decision text inside that line is integrated only.
       flag approval_release_human release_chain "$state"
       flag approval_release_agent state_is "$state" agent
       flag approval_release_current release_is_current "$state"
