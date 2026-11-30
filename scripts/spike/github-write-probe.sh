@@ -45,6 +45,9 @@
 #   SPIKE_BASE_TOKEN      owner A, only r1, the permissions of `ola_token_permissions base`
 #   SPIKE_READONLY_TOKEN  owner A, only r1, Pull requests and Issues read, nothing else
 #   SPIKE_ORG_TOKEN       optional, owner B, only r2, the permissions of base
+# SPIKE_CALL_TIMEOUT (optional, whole seconds, default 30) is how long one gh call may last
+# before it is killed, with whatever it started, and measured as "no answer in Ns"; it is there
+# for the test, a human has no reason to change it.
 # --dry-run prints the creation URLs. The tokens are checked character by character, are
 # given to gh through its environment, and are never printed (an answer that repeats one is
 # masked before it is shown).
@@ -67,11 +70,18 @@ CALL_TIMEOUT=${SPIKE_CALL_TIMEOUT:-30} # seconds one gh call may last (the varia
 case $CALL_TIMEOUT in '' | *[!0-9]* | 0) echo "SPIKE_CALL_TIMEOUT must be a whole number of seconds, not '$CALL_TIMEOUT'" >&2; exit 2 ;; esac
 # gh is a Go program and ignores SIGALRM, so an alarm set before exec cannot stop it. The
 # parent keeps the alarm and kills the whole process group of the child on the signal: exit 142.
+# The child is in a group of its own so that the kill reaches what gh starts; it is then out of
+# the terminal's foreground group, so a Ctrl-C reaches the parent only: the parent forwards
+# INT, TERM and HUP to the group, or gh would outlive the script with its token and no limit.
 # shellcheck disable=SC2016
-LIMIT_PERL='my $t = shift; my $pid = fork;
+LIMIT_PERL='my $t = shift; my $pid;
+  sub stop { my $c = shift; if ($pid) { kill "KILL", -$pid; kill "KILL", $pid; waitpid $pid, 0 } exit $c }
+  $SIG{ALRM} = sub { stop(142) };
+  $SIG{INT} = sub { stop(130) }; $SIG{TERM} = sub { stop(143) }; $SIG{HUP} = sub { stop(129) };
+  $pid = fork;
   defined $pid or exit 127;
   if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127 }
-  $SIG{ALRM} = sub { kill "KILL", -$pid; kill "KILL", $pid; waitpid $pid, 0; exit 142 };
+  setpgrp($pid, $pid);
   alarm $t; waitpid $pid, 0; alarm 0;
   exit($? & 127 ? 128 + ($? & 127) : $? >> 8)'
 OFFLINE_PROXY=http://127.0.0.1:1

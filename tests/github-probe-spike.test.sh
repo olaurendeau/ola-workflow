@@ -42,7 +42,8 @@ R1=acct/r1 R2=orgx/r2 R3=acct/r3
 #   FAKE_ECHO_TOKEN=1  every message repeats the token it was given
 #   FAKE_BAD_BASE=1    GET /user answers 401 to the base token
 #   FAKE_HANG_M02=1    the write to the organisation's repository never answers, and the process
-#                      ignores SIGALRM like the real gh (a Go program) does
+#                      ignores SIGALRM like the real gh (a Go program) does; it writes its pid,
+#                      and the one of what it started, in the file FAKE_PIDS
 cat >"$FAKES/gh" <<'EOF'
 #!/usr/bin/env bash
 if [ "${1:-}" = --version ]; then echo "gh version 9.9.9 (fake)"; exit 0; fi
@@ -91,7 +92,9 @@ repo=${path#repos/}; repo=${repo%%/*}
 rest=${path#repos/*/*/}
 if [ "${FAKE_HANG_M02:-}" = 1 ] && [ "$who $method $path" = "base POST repos/orgx/r2/issues" ] && [ "$body" != '{}' ]; then
   trap '' ALRM
-  sleep 60
+  sleep 60 &
+  echo "$$ $!" >>"${FAKE_PIDS:-/dev/null}"
+  wait
   exit 1
 fi
 [ "$repo" != acct ] || [ "${path#repos/acct/r3}" = "$path" ] || respond 404 "Not Found"
@@ -224,13 +227,57 @@ case $(verdict_of 2) in "fails: M02 did not reproduce"*) ok "…and a run where 
 printf '%s\n' "$OUT" | grep '^M02 ' | grep -q '201 "fake create message" — it PASSED' && ok "…and the message of the create call stays on the M02 line" || ko "M02 pass lost the create message: $(printf '%s\n' "$OUT" | grep '^M02')"
 
 # --- a call that never answers, from a gh that ignores SIGALRM ----------------------------
+alive() { # alive <pidfile> → 0 when one of the processes written in it still runs (a second to die)
+  local i p pids
+  for i in 1 2 3 4 5 6 7 8 9 10; do
+    pids=$(cat "$1" 2>/dev/null)
+    for p in $pids; do kill -0 "$p" 2>/dev/null && continue 2; done
+    return 1
+  done
+  return 0
+}
+reap() { local -a pids=(); read -ra pids <"$1" 2>/dev/null; [ "${#pids[@]}" = 0 ] || kill -KILL "${pids[@]}" 2>/dev/null; return 0; }
+PIDS=$WORK/hang.pids
+: >"$PIDS"
 start=$SECONDS
-FAKE_HANG_M02=1 SPIKE_CALL_TIMEOUT=1 run "${FULL[@]}"
+FAKE_PIDS=$PIDS FAKE_HANG_M02=1 SPIKE_CALL_TIMEOUT=1 run "${FULL[@]}"
 elapsed=$((SECONDS - start))
 [ "$elapsed" -lt 30 ] && ok "a gh that ignores SIGALRM is stopped by the limit (${elapsed}s, not 60)" || ko "the hung gh ran ${elapsed}s"
+[ -s "$PIDS" ] && ! alive "$PIDS" && ok "…and neither that gh nor what it started is still running" || { ko "the hung gh, or its child, survived the limit"; reap "$PIDS"; }
 printf '%s\n' "$OUT" | grep '^M02 ' | grep -q 'none "no answer in 1s"' && ok "…and M02 says there was no answer" || ko "M02 on a hang: $(printf '%s\n' "$OUT" | grep '^M02')"
 printf '%s\n' "$OUT" | grep '^M02 ' | grep -q "created in $R2.*close it by hand" && ok "…and tells the human to look at $R2 and close the issue by hand" || ko "M02 on a hang has no note: $(printf '%s\n' "$OUT" | grep '^M02')"
 case $(verdict_of 2) in "fails: M02 did not reproduce"*) ok "…and no candidate qualifies" ;; *) ko "verdict after a hang: $(verdict_of 2)" ;; esac
+
+# --- Ctrl-C (or a kill) while gh hangs: no gh left behind with the token ------------------
+# The run is a job of its own (set -m), so its process group is the script's and perl's, as a
+# terminal's foreground group is; gh is in a group of its own and does not get the signal: only
+# the parent can pass it on. The default limit stays (30 s): the signal must be what stops gh.
+interrupt() { # interrupt <signal name> → the run got the signal while gh hung
+  local sig=$1 job i
+  : >"$PIDS"; rm -rf "$STATE"; : >"$CALLS"
+  set -m
+  (
+    export PATH="$FAKES:$PATH" CALLS="$CALLS" STATE="$STATE" FAKE_BASE="$BASE" FAKE_RO="$RO" FAKE_ORG="$ORG" \
+      FAKE_PIDS="$PIDS" FAKE_HANG_M02=1
+    exec "$SCRIPT" "${FULL[@]}" >"$WORK/interrupted.out" 2>&1 </dev/null
+  ) &
+  job=$!
+  set +m
+  for i in $(seq 1 100); do [ -s "$PIDS" ] && break; sleep 0.1; done
+  [ -s "$PIDS" ] || { ko "$sig: gh was never reached"; kill -KILL -- "-$job" 2>/dev/null; { wait "$job"; } 2>/dev/null; return; }
+  kill "-$sig" -- "-$job" 2>/dev/null
+  for i in $(seq 1 100); do kill -0 "$job" 2>/dev/null || break; sleep 0.1; done
+  if kill -0 "$job" 2>/dev/null; then
+    ko "$sig: the run did not stop"; kill -KILL -- "-$job" 2>/dev/null
+  else
+    ok "$sig: the run stops"
+  fi
+  { wait "$job"; } 2>/dev/null
+  ! alive "$PIDS" && ok "…and no gh, nor what it started, outlives it with the token" || { ko "$sig: gh survived the run"; reap "$PIDS"; }
+}
+interrupt INT 2>/dev/null
+interrupt TERM 2>/dev/null
+interrupt HUP 2>/dev/null
 
 # --- a fake that changes the number of issues between before and after -------------------
 FAKE_EFFECT=1 run "${FULL[@]}"
