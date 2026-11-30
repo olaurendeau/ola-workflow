@@ -837,6 +837,32 @@ case $coord in
   *) ko "coordinator: the link rule does not say it writes nothing on the forge" ;;
 esac
 
+# A command given several messages earlier is lost in the human's history: every message that
+# asks the human to run something holds the whole command, never a pointer to an earlier one.
+# The prompt is the only thing that holds it. Read flattened, as above. The rule has to say
+# "whole command" and "Every" message, a code block and absolute paths, forbid the pointer,
+# cover reminders and checkpoints, and give the merge command with the number and full SHA.
+case $coord in
+  *'**Every** message that asks the human to run something holds the **whole command**'*) ok "coordinator: every ask to the human to run something holds the whole command" ;;
+  *) ko "coordinator: does not say every ask to run something holds the whole command" ;;
+esac
+case $coord in
+  *'ready to copy in a code block, with absolute paths'*) ok "coordinator: the command is in a code block, with absolute paths" ;;
+  *) ko "coordinator: does not say the command is in a code block with absolute paths" ;;
+esac
+case $coord in
+  *'even if you already gave it. Never point back at it'*) ok "coordinator: a command already given is given again, never pointed back at" ;;
+  *) ko "coordinator: does not forbid pointing back at a command already given" ;;
+esac
+case $coord in
+  *'a reminder and for a checkpoint (*Close*, waiting for CI, `needs-decision`)'*) ok "coordinator: the rule covers reminders and checkpoints" ;;
+  *) ko "coordinator: the rule does not cover reminders and checkpoints" ;;
+esac
+case $coord in
+  *'the command is the brief'*'with the number and the full SHA'*) ok "coordinator: a merge for the human gives the brief's command, number and full SHA" ;;
+  *) ko "coordinator: a merge for the human does not give the command with number and full SHA" ;;
+esac
+
 # --- The design-reviewer's findings -----------------------------------------------------
 # What the coordinator and the human read from this role is a short list of findings, each
 # tied to a criterion or a state, most severe first. Prose, not proof: what these catch is the

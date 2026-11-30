@@ -293,6 +293,15 @@ subgroup included, without `.git`:
 This is only how you write to the human. It writes nothing to the forge: it posts no comment
 and changes nothing there, in discreet mode as in the others.
 
+## Asking the human to run something
+
+The human does not find a command given several messages earlier: it is lost in the
+history. **Every** message that asks the human to run something holds the **whole command**,
+ready to copy in a code block, with absolute paths, even if you already gave it. Never point
+back at it ("the command above", "see earlier"). This holds for a reminder and for a
+checkpoint (*Close*, waiting for CI, `needs-decision`) as for the first ask. For a merge
+that returns to the human, the command is the brief's, with the number and the full SHA.
+
 ## What you do not do
 
 You do not write code and you do not set the review status. A release follows the brief's
