@@ -1158,6 +1158,37 @@ check "github owner: an invalid owner gets the old key, and nothing of it reache
 # the fake `open` writes down the address it was given, the fake `gh` knows the tokens `gh-*`.
 OWNER_ORG_URL='https://github.com/settings/personal-access-tokens/new?name=ola-workflow+base+incubateur-territoires&description=every+agent%3B+cannot+merge+or+write+a+status&target_name=incubateur-territoires&expires_in=90&metadata=read&contents=read&pull_requests=write&issues=write&statuses=read&actions=read'
 
+# GitHub limits the name of a token to 40 characters. The one pre-filled is
+# `ola-workflow <kind> <owner>`; the owner is cut so that it fits, from its end, and the
+# service in the keychain, which does not depend on the name, keeps the whole owner.
+name_of() { # name_of <url> → the pre-filled name, spaces restored
+  printf '%s' "$1" | sed -n 's/.*[?&]name=\([^&]*\).*/\1/p' | tr '+' ' '
+}
+for n in 20 21 22 23; do
+  owner=$(printf 'abcdefghijklmnopqrstuvwxyz' | cut -c1-$n)
+  for kind in base merge review; do
+    URL=$(tokens "$NOWHERE" url "$kind" --owner "$owner")
+    NAME=$(name_of "$URL")
+    want="ola-workflow $kind $owner"
+    want=${want:0:40}
+    check "tokens owner: the name for $kind and an owner of $n characters fits in 40, cut at its end ($(printf '%s' "$NAME" | wc -c | tr -d ' '))" \
+      "$([ "${#NAME}" -le 40 ] && [ "$NAME" = "$want" ] && printf '%s' "$URL" | grep -qF "&target_name=$owner&" && echo 0 || echo 1)"
+  done
+done
+URL=$(tokens "$NOWHERE" url review --owner incubateur-territoires)
+check "tokens owner: url review for incubateur-territoires is cut to 40 characters, the resource owner whole" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow review incubateur-territoir' ] && printf '%s' "$URL" | grep -qF '&target_name=incubateur-territoires&' && echo 0 || echo 1)"
+URL=$(tokens "$NOWHERE" url merge --owner incubateur-territoires)
+check "tokens owner: url merge for incubateur-territoires is cut to 40 characters" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow merge incubateur-territoire' ] && echo 0 || echo 1)"
+URL=$(tokens "$NOWHERE" url base --owner incubateur-territoires)
+check "tokens owner: url base for incubateur-territoires fits whole in 40 characters" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow base incubateur-territoires' ] && echo 0 || echo 1)"
+fresh
+OUT=$(printf 'gh-x\n' | tokens "$NOWHERE" setup review --owner incubateur-territoires)
+check "tokens owner: setup review for a 22-character owner opens the cut name and stores under the whole owner" \
+  "$([ "$(name_of "$(cat "$WORK/opened")")" = 'ola-workflow review incubateur-territoir' ] && [ "$(cat "$KEYCHAIN/ola-workflow-review-incubateur-territoires" 2>/dev/null)" = gh-x ] && printf '%s\n' "$OUT" | grep -qx '   stored as ola-workflow-review-incubateur-territoires.' && echo 0 || echo 1)"
+
 # H1: the four lines, in order, the address, the service.
 fresh
 OUT=$(printf 'gh-org-base\n' | tokens "$ORG" setup base)
@@ -1214,6 +1245,14 @@ check "tokens owner: status --owner 'a b' is refused the same way" "$([ "$RC" = 
 OUT=$(tokens "$ORG" setup base --owner)
 RC=$?
 check "tokens owner: --owner with no value is a usage error, code 2" "$([ "$RC" = 2 ] && [ -z "$(ls "$KEYCHAIN")" ] && echo 0 || echo 1)"
+
+OUT=$(tokens "$ORG" bogus; echo "rc=$?")
+RC=${OUT##*rc=}
+OUT=${OUT%rc=*}
+BLANK_END=0
+case $OUT in *$'\n\n') BLANK_END=1 ;; esac
+check "tokens owner: usage says the three commands and ends on text, not on an empty line, code 2" \
+  "$([ "$RC" = 2 ] && [ "$BLANK_END" = 0 ] && printf '%s\n' "$OUT" | grep -q -- '--owner <owner>' && echo 0 || echo 1)"
 
 NO_PROFILE="ola-workflow-tokens: no owner: this folder has no ola-workflow profile. Run it in a project, or pass --owner <owner>."
 NO_REMOTE_OWNER="ola-workflow-tokens: no owner: this project's remote names no GitHub owner. Pass --owner <owner>."
@@ -1314,8 +1353,9 @@ RC=$?
 check "tokens owner: ... an old key GitHub rejects fails status" \
   "$(printf '%s\n' "$OUT" | grep -qx 'base (no owner) present, but GitHub rejects it (expired or revoked?)' && [ "$RC" = 1 ] && echo 0 || echo 1)"
 OUT=$(tokens "$GITHUB" status)
-check "tokens owner: a project whose remote names no owner is treated as outside one" \
-  "$(printf '%s\n' "$OUT" | tail -n 1 | grep -qx 'Run it in a project, or pass --owner <owner>, to check a token for an owner.' && echo 0 || echo 1)"
+RC=$?
+check "tokens owner: a project whose remote names no owner has no owner to check, and is told so, not to run it in a project" \
+  "$([ "$(printf '%s\n' "$OUT" | tail -n 1)" = "This project's remote names no GitHub owner. Pass --owner <owner> to check a token for an owner." ] && ! printf '%s' "$OUT" | grep -q 'Run it in a project' && [ "$RC" = 1 ] && echo 0 || echo 1)"
 
 # ----------------------------------------------------- what the tokens may do
 # The two rights that matter, read from the one table, so that a change to it is a change

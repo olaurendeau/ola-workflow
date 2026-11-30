@@ -47,7 +47,7 @@ OWNER_ARG=""
 HAVE_OWNER_ARG=""
 PROJECT=""
 
-usage() { sed -n '4,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+usage() { sed -n '4,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 describe() {
   if [ "$FORGE" = gitlab ]; then
@@ -93,10 +93,14 @@ github_owner() { # github_owner <1 when the command needs an owner>
 
 url_for() { # url_for <kind>
   if [ "$FORGE" = gitlab ]; then gitlab_target; gitlab_url "$1"; return; fi
-  local desc
+  local desc name
   desc=$(describe "$1" | sed 's/ /+/g; s/;/%3B/g; s/'"'"'/%27/g')
-  printf 'https://github.com/settings/personal-access-tokens/new?name=ola-workflow+%s+%s&description=%s&target_name=%s&expires_in=90&%s\n' \
-    "$1" "$OWNER" "$desc" "$OWNER" "$(ola_token_permissions "$1")"
+  # GitHub keeps 40 characters of a token's name: the owner is cut at its end to fit. Only the
+  # name is cut: the resource owner, and the service in the keychain, keep the whole owner.
+  name="ola-workflow+$1+"
+  name=$name${OWNER:0:$((40 - ${#name}))}
+  printf 'https://github.com/settings/personal-access-tokens/new?name=%s&description=%s&target_name=%s&expires_in=90&%s\n' \
+    "$name" "$desc" "$OWNER" "$(ola_token_permissions "$1")"
 }
 
 check_kind() {
@@ -177,7 +181,13 @@ status() {
     token=$(ola_github_token_exact "$kind") || continue
     github_line "$kind (no owner)" "$token" || rc=1
   done
-  [ -n "$OWNER" ] || echo "Run it in a project, or pass --owner <owner>, to check a token for an owner."
+  if [ -z "$OWNER" ]; then
+    if ola_profile_path "$PWD" >/dev/null 2>&1; then
+      echo "This project's remote names no GitHub owner. Pass --owner <owner> to check a token for an owner."
+    else
+      echo "Run it in a project, or pass --owner <owner>, to check a token for an owner."
+    fi
+  fi
   return "$rc"
 }
 
