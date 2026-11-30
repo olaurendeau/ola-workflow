@@ -1,4 +1,8 @@
 ## What stops you
+{{#base_token_missing}}
+ola-workflow: there is no base GitHub token in the keychain for {{owner}}, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup --owner {{owner}}
+
+{{/base_token_missing}}
 GitHub refuses **two** operations to every role but the one that owns them, however the
 command is written — `gh`, `gh api`, a script, `curl`:
 - merging a pull request, to anyone but the coordinator;
