@@ -131,7 +131,7 @@ pull request is no longer ready: a new head SHA, a branch behind the base, a rev
 blocks.
 
 - **Produces:** the merged pull request, and the report.
-- **You decide:** every merge it hands you; and, always, whether to release and which
+- **You decide:** every merge it hands you; and whether to release and which
   version. Unless the profile says otherwise ([Approval](configuration.md#approval)), a
   release is yours to decide and yours to do.
 
@@ -139,9 +139,10 @@ blocks.
 
 GitHub refuses two acts to every role but the one that owns them: merging a pull request to
 anyone but the coordinator, and writing a commit status to anyone but the pr-reviewer. The
-rest — pushing to the base branch, tagging, publishing — is carried by the agents' rules and
-by nothing else. [What it does not stop](github-tokens.md#what-it-does-not-stop) says what
-that leaves open, and why; it is the one place that says it.
+rest — pushing to the base branch, tagging, and publishing a release once the profile sets
+`approval.release` — is carried by the agents' rules and by nothing else.
+[What it does not stop](github-tokens.md#what-it-does-not-stop) says what that leaves open,
+and why; it is the one place that says it.
 
 ## When a step is interrupted
 

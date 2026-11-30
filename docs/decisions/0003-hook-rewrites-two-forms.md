@@ -4,6 +4,8 @@
 
 accepted
 
+A third form, for the GitHub release, was added later: see [0017](0017-the-github-release-is-a-third-elevated-form-on-the-merge-token.md).
+
 ## Date
 
 2026-10-19
@@ -14,7 +16,7 @@ A rewritten command is the one that permission rules are matched against, measur
 
 ## Decision
 
-The elevation hook recognises two forms, each with one regular expression over a character set that holds no shell metacharacter, and every other command passes untouched. A third form, for the GitHub release, was added later: see [0017](0017-the-github-release-is-a-third-elevated-form-on-the-merge-token.md).
+The elevation hook recognises two forms, each with one regular expression over a character set that holds no shell metacharacter, and every other command passes untouched.
 
 ## Consequences
 
