@@ -227,11 +227,18 @@ case $(verdict_of 2) in "fails: M02 did not reproduce"*) ok "…and a run where 
 printf '%s\n' "$OUT" | grep '^M02 ' | grep -q '201 "fake create message" — it PASSED' && ok "…and the message of the create call stays on the M02 line" || ko "M02 pass lost the create message: $(printf '%s\n' "$OUT" | grep '^M02')"
 
 # --- a call that never answers, from a gh that ignores SIGALRM ----------------------------
-alive() { # alive <pidfile> → 0 when one of the processes written in it still runs (a second to die)
+running() { # running <pid> → 0 when the process runs: a zombie, dead and not yet reaped, does not
+  local st
+  kill -0 "$1" 2>/dev/null || return 1
+  st=$(ps -o stat= -p "$1" 2>/dev/null)
+  case $st in Z* | '') return 1 ;; esac
+  return 0
+}
+alive() { # alive <pidfile> → 0 when one of the processes written in it still runs after a second
   local i p pids
   for i in 1 2 3 4 5 6 7 8 9 10; do
     pids=$(cat "$1" 2>/dev/null)
-    for p in $pids; do kill -0 "$p" 2>/dev/null && continue 2; done
+    for p in $pids; do running "$p" && { sleep 0.1; continue 2; }; done
     return 1
   done
   return 0
@@ -252,8 +259,9 @@ case $(verdict_of 2) in "fails: M02 did not reproduce"*) ok "…and no candidate
 # The run is a job of its own (set -m), so its process group is the script's and perl's, as a
 # terminal's foreground group is; gh is in a group of its own and does not get the signal: only
 # the parent can pass it on. The default limit stays (30 s): the signal must be what stops gh.
+ncalls() { wc -l <"$CALLS" | tr -d " "; } # the calls gh has received so far
 interrupt() { # interrupt <signal name> → the run got the signal while gh hung
-  local sig=$1 job i
+  local sig=$1 job i before st
   : >"$PIDS"; rm -rf "$STATE"; : >"$CALLS"
   set -m
   (
@@ -265,14 +273,15 @@ interrupt() { # interrupt <signal name> → the run got the signal while gh hung
   set +m
   for i in $(seq 1 100); do [ -s "$PIDS" ] && break; sleep 0.1; done
   [ -s "$PIDS" ] || { ko "$sig: gh was never reached"; kill -KILL -- "-$job" 2>/dev/null; { wait "$job"; } 2>/dev/null; return; }
+  before=$(ncalls)
   kill "-$sig" -- "-$job" 2>/dev/null
   for i in $(seq 1 100); do kill -0 "$job" 2>/dev/null || break; sleep 0.1; done
   if kill -0 "$job" 2>/dev/null; then
     ko "$sig: the run did not stop"; kill -KILL -- "-$job" 2>/dev/null
-  else
-    ok "$sig: the run stops"
   fi
-  { wait "$job"; } 2>/dev/null
+  { wait "$job"; } 2>/dev/null; st=$?
+  # a script that carries on after the signal makes its remaining calls, with all three tokens
+  [ "$(ncalls)" = "$before" ] && [ "$st" != 0 ] && ok "$sig: the run stops, no call after the signal (exit $st)" || ko "$sig: $(( $(ncalls) - before )) call(s) after the signal, exit $st"
   ! alive "$PIDS" && ok "…and no gh, nor what it started, outlives it with the token" || { ko "$sig: gh survived the run"; reap "$PIDS"; }
 }
 interrupt INT 2>/dev/null

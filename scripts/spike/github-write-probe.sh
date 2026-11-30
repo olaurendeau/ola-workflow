@@ -73,11 +73,14 @@ case $CALL_TIMEOUT in '' | *[!0-9]* | 0) echo "SPIKE_CALL_TIMEOUT must be a whol
 # The child is in a group of its own so that the kill reaches what gh starts; it is then out of
 # the terminal's foreground group, so a Ctrl-C reaches the parent only: the parent forwards
 # INT, TERM and HUP to the group, or gh would outlive the script with its token and no limit.
+# It then dies of that same signal, not by an exit: bash, which waits for it, runs on after an
+# INT that its child answers with a plain exit, and only stops when the child died of the signal.
 # shellcheck disable=SC2016
 LIMIT_PERL='my $t = shift; my $pid;
-  sub stop { my $c = shift; if ($pid) { kill "KILL", -$pid; kill "KILL", $pid; waitpid $pid, 0 } exit $c }
+  sub stop { my ($c, $sig) = @_; if ($pid) { kill "KILL", -$pid; kill "KILL", $pid; waitpid $pid, 0 }
+    if ($sig) { $SIG{$sig} = "DEFAULT"; kill $sig, $$ } exit $c }
   $SIG{ALRM} = sub { stop(142) };
-  $SIG{INT} = sub { stop(130) }; $SIG{TERM} = sub { stop(143) }; $SIG{HUP} = sub { stop(129) };
+  $SIG{INT} = sub { stop(130, "INT") }; $SIG{TERM} = sub { stop(143, "TERM") }; $SIG{HUP} = sub { stop(129, "HUP") };
   $pid = fork;
   defined $pid or exit 127;
   if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127 }
