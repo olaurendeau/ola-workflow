@@ -1150,6 +1150,86 @@ env=$(gitlab_session "$UNDERSCORE")
 check "github owner: an invalid owner gets the old key, and nothing of it reaches the line" \
   "$([ "$(sourced_var "$env" GH_TOKEN)" = legacy-base ] && ! grep -q 'o_x' "$env" && echo 0 || echo 1)"
 
+# H3, in the brief: an agent reads it before its first gh call, so a missing base token of the
+# owner is said under "What stops you", with the same words as the session (compared with
+# what the session said, then with the text expected) and with no call to the network.
+BRIEF=$ROOT/bin/ola-workflow-brief
+ORG_OFF=$(remote_project orgoff '{"mode":"integrated","github_tokens":"off"}' git@github.com:Incubateur-Territoires/foo.git)
+ORG_GLAB=$(remote_project orgglab '{"mode":"integrated","forge":"gitlab"}' git@github.com:Incubateur-Territoires/foo.git)
+NOREMOTE=$(project noremote '{"mode":"integrated"}')
+WANT_BRIEF='ola-workflow: there is no base GitHub token in the keychain for incubateur-territoires, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup --owner incubateur-territoires'
+brief_says() { # brief_says <dir> → 0 when the brief of that project holds the sentence of a missing token
+  "$BRIEF" "$1" 2>&1 | grep -qF 'there is no base GitHub token in the keychain'
+}
+forget_all
+for dir in "$ORG" "$ORG_DISCREET"; do
+  gitlab_session "$dir" >/dev/null
+  said=$(cat "$WORK/said")
+  out=$("$BRIEF" "$dir" 2>&1)
+  check "brief: $(basename "$dir") with no key, What stops you opens on the sentence, the session's and the expected one" \
+    "$([ "$said" = "$WANT_BRIEF" ] && [ "$(printf '%s\n' "$out" | grep -A1 -x '## What stops you' | tail -n 1)" = "$said" ] && [ "$(printf '%s\n' "$out" | grep -cxF "$said")" = 1 ] && echo 0 || echo 1)"
+done
+out=$("$BRIEF" "$ORG" 2>&1)
+check "brief: the sentence is followed by a blank line, then the rules" \
+  "$([ "$(printf '%s\n' "$out" | grep -A3 -x '## What stops you' | sed -n 3p)" = "" ] && printf '%s\n' "$out" | grep -A3 -x '## What stops you' | sed -n 4p | grep -q '^GitHub refuses' && echo 0 || echo 1)"
+store_owner base incubateur-territoires org-base
+check "brief: the owner's own key is there, no sentence" "$(brief_says "$ORG" && echo 1 || echo 0)"
+forget_all
+store base legacy-base
+check "brief: only the old key, no sentence (the fallback serves)" "$(brief_says "$ORG" && echo 1 || echo 0)"
+forget_all
+store_owner merge incubateur-territoires org-merge
+check "brief: another kind's key is not the base token, the sentence stays" "$(brief_says "$ORG" && echo 0 || echo 1)"
+forget_all
+check "brief: github_tokens off, no sentence" "$(brief_says "$ORG_OFF" && echo 1 || echo 0)"
+check "brief: a GitLab project, no sentence" "$(brief_says "$ORG_GLAB" && echo 1 || echo 0)"
+for dir in "$NOREMOTE" "$UNDERSCORE" "$LOCALPATH" "$SUBGROUP"; do
+  check "brief: $(basename "$dir") names no owner, no sentence (the old one stays the session's)" "$(brief_says "$dir" && echo 1 || echo 0)"
+done
+# No call to the network: a gh, a curl and a glab that record they were called.
+mkdir -p "$WORK/netbin"
+for tool in gh curl glab; do
+  printf '#!/usr/bin/env bash\necho "%s $*" >>"%s/netcalls"\nexit 1\n' "$tool" "$WORK" >"$WORK/netbin/$tool"
+  chmod +x "$WORK/netbin/$tool"
+done
+: >"$WORK/netcalls"
+PATH="$WORK/netbin:$PATH" "$BRIEF" "$ORG" >/dev/null 2>&1
+PATH="$WORK/netbin:$PATH" "$BRIEF" "$ORG_DISCREET" >/dev/null 2>&1
+check "brief: the sentence is read from the keychain, gh, curl and glab are never called" "$([ ! -s "$WORK/netcalls" ] && echo 0 || echo 1)"
+# Only the presence of a token is read: the secret never reaches the brief.
+store_owner base incubateur-territoires SECRET-VALUE-9
+check "brief: a token present is not printed" "$("$BRIEF" "$ORG" 2>&1 | grep -q SECRET-VALUE-9 && echo 1 || echo 0)"
+forget_all
+
+# tests/run.sh gives every suite a keychain that holds nothing, so that the brief of a test
+# project with a GitHub remote does not depend on the keychain of the machine running them.
+# A suite that makes its own fake in front (this one does) keeps seeing its own.
+RUNTREE=$WORK/runtree
+mkdir -p "$RUNTREE/tests" "$RUNTREE/scripts" "$RUNTREE/own"
+cp "$ROOT/tests/run.sh" "$RUNTREE/tests/run.sh"
+cp "$ROOT/scripts/scratch.sh" "$RUNTREE/scripts/scratch.sh"
+cat >"$RUNTREE/tests/a.test.sh" <<'EOF_SUITE'
+#!/usr/bin/env bash
+security find-generic-password -s ola-workflow-base -a ola-workflow -w >/dev/null 2>&1
+echo "ok security finds nothing: exit $?"
+echo "all 1 tests passed"
+EOF_SUITE
+cat >"$RUNTREE/tests/b.test.sh" <<'EOF_SUITE'
+#!/usr/bin/env bash
+printf '#!/bin/sh\necho own\n' >"$OWN/security"
+chmod +x "$OWN/security"
+echo "ok its own security is first: $(PATH="$OWN:$PATH" security)"
+echo "all 1 tests passed"
+EOF_SUITE
+chmod +x "$RUNTREE/tests/"*.sh
+store base machine-token
+out=$(OWN=$RUNTREE/own bash "$RUNTREE/tests/run.sh" 2>&1); rc=$?
+check "run.sh: a suite it runs finds nothing in the keychain, even when the machine holds a token" \
+  "$([ "$rc" = 0 ] && printf '%s\n' "$out" | grep -qx 'ok security finds nothing: exit 44' && echo 0 || echo 1)"
+check "run.sh: a suite's own fake security is still the first" \
+  "$(printf '%s\n' "$out" | grep -qx 'ok its own security is first: own' && echo 0 || echo 1)"
+forget_all
+
 # ----------------------------------------------------- what the tokens may do
 # The two rights that matter, read from the one table, so that a change to it is a change
 # this suite sees.

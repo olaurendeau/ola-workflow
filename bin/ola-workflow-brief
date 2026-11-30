@@ -21,6 +21,8 @@ set -uo pipefail
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # shellcheck source=hooks/lib/profile.sh
 . "$SELF_DIR/../hooks/lib/profile.sh"
+# shellcheck source=hooks/lib/github-tokens.sh
+. "$SELF_DIR/../hooks/lib/github-tokens.sh"
 
 # The templates in brief/ read their values from OLA_BRIEF_* and from nothing else. One this
 # script forgot to set must fail the render, not be supplied by the caller's environment.
@@ -300,6 +302,18 @@ render escalation; echo
 # tests/agents.test.sh ties what it says to the key.
 tokens=$(with_default github_tokens keychain)
 [ "$tokens" = off ] || [ "$mode" = integrated ] || tokens=discreet
+# A base token missing for the owner of the project, said before the rules: an agent reads
+# this before its first gh call. Read from the keychain only (no call to the network, and the
+# secret itself is not read into the brief); the owner is the one the session reads, already
+# validated by ola_github_owner_repo, and the old key with no owner serves as it does there.
+# A project with no owner readable, or with the tokens off, says nothing.
+owner=""
+if [ "$tokens" != off ]; then
+  owner=$(ola_github_owner_repo "$dir" 2>/dev/null) && owner=${owner%% *} || owner=""
+fi
+value owner "$owner"
+owner_lacks_base_token() { [ -n "$1" ] && ! ola_github_token_which base "$1" >/dev/null; }
+flag base_token_missing owner_lacks_base_token "$owner"
 case $tokens in
   discreet) render what-stops-you.discreet ;;
   off) render what-stops-you.off ;;
