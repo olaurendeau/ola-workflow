@@ -63,7 +63,17 @@ ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 # shellcheck source=hooks/lib/github-tokens.sh
 . "$ROOT/hooks/lib/github-tokens.sh"
 
-CALL_TIMEOUT=30 # seconds one gh call may last
+CALL_TIMEOUT=${SPIKE_CALL_TIMEOUT:-30} # seconds one gh call may last (the variable is for the test)
+case $CALL_TIMEOUT in '' | *[!0-9]* | 0) echo "SPIKE_CALL_TIMEOUT must be a whole number of seconds, not '$CALL_TIMEOUT'" >&2; exit 2 ;; esac
+# gh is a Go program and ignores SIGALRM, so an alarm set before exec cannot stop it. The
+# parent keeps the alarm and kills the whole process group of the child on the signal: exit 142.
+# shellcheck disable=SC2016
+LIMIT_PERL='my $t = shift; my $pid = fork;
+  defined $pid or exit 127;
+  if (!$pid) { setpgrp(0, 0); exec @ARGV or exit 127 }
+  $SIG{ALRM} = sub { kill "KILL", -$pid; kill "KILL", $pid; waitpid $pid, 0; exit 142 };
+  alarm $t; waitpid $pid, 0; alarm 0;
+  exit($? & 127 ? 128 + ($? & 127) : $? >> 8)'
 OFFLINE_PROXY=http://127.0.0.1:1
 M02_TEXT="Resource not accessible by personal access token"
 
@@ -90,7 +100,7 @@ valid_repo() { # a name used as a path: owner/repo, nothing that could change th
   case $1 in */. | */..) return 1 ;; esac
   printf '%s' "$1" | grep -Eq '^[A-Za-z0-9-]+/[A-Za-z0-9._-]+$'
 }
-owner_of() { printf '%s' "${1%%/*}" | tr 'A-Z' 'a-z'; }
+owner_of() { printf '%s' "${1%%/*}" | tr '[:upper:]' '[:lower:]'; }
 
 for pair in "--repo:$REPO" "--org-repo:$ORGREPO" "--private-repo:$PRIVREPO"; do
   [ -n "${pair#*:}" ] || continue
@@ -229,8 +239,8 @@ if git -C "$WORK/cwd" rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 # call <who> <method> <path> [body] [proxy] → CODE (a number or "none"), MSG, EXPIRY, BODY, RC.
-# One gh, in the form the hook will use, the token in gh's environment only. perl's alarm
-# survives the exec, which macOS' missing timeout(1) would otherwise have to be.
+# One gh, in the form the hook will use, the token in gh's environment only. perl stands in
+# for macOS' missing timeout(1): it kills gh after CALL_TIMEOUT seconds (see LIMIT_PERL).
 call() {
   local who=$1 method=$2 path=$3 body=${4-} proxy=${5-} tok out="$WORK/out" err="$WORK/err"
   case $who in base) tok=$BASE ;; readonly) tok=$RO ;; org) tok=$ORG ;; esac
@@ -246,10 +256,10 @@ call() {
       export HTTPS_PROXY=$proxy https_proxy=$proxy
     fi
     if [ "$method" = GET ]; then
-      exec perl -e 'alarm shift; exec @ARGV or exit 127' "$CALL_TIMEOUT" \
+      exec perl -e "$LIMIT_PERL" "$CALL_TIMEOUT" \
         gh api --hostname github.com -i -X GET "$path" </dev/null
     fi
-    exec perl -e 'alarm shift; exec @ARGV or exit 127' "$CALL_TIMEOUT" \
+    exec perl -e "$LIMIT_PERL" "$CALL_TIMEOUT" \
       gh api --hostname github.com -i -X "$method" "$path" --input - <"$WORK/in"
   ) >"$out" 2>"$err"
   RC=$?
@@ -353,12 +363,13 @@ if [ -n "$ORGREPO" ]; then
       case $num in
         '' | *[!0-9]*) note=" — it PASSED and created an issue in $R2 whose number was not read: close it by hand" ;;
         *)
-          created=$CODE
+          created=$CODE createmsg=$MSG
           call base PATCH "repos/$R2/issues/$num" '{"state":"closed"}'
           note=" — it PASSED: issue #$num was created in $R2 and closed again (close answered $CODE)"
-          CODE=$created ;;
+          CODE=$created MSG=$createmsg ;;
       esac ;;
     403) [ "$MSG" = "$M02_TEXT" ] && M02_OK=1 && note=" — as expected" ;;
+    none) note=" — no answer came back: the issue may have been created in $R2, look at its issues and close it by hand" ;;
   esac
   M02_CODE=$CODE M02_MSG=$MSG
   m M02 "POST repos/$R2/issues with the base token (a real write, to see it refused)" "$CODE \"$MSG\"$note"

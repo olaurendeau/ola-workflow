@@ -41,6 +41,8 @@ R1=acct/r1 R2=orgx/r2 R3=acct/r3
 #   FAKE_RO_WRITES=1   the read-only token is not refused
 #   FAKE_ECHO_TOKEN=1  every message repeats the token it was given
 #   FAKE_BAD_BASE=1    GET /user answers 401 to the base token
+#   FAKE_HANG_M02=1    the write to the organisation's repository never answers, and the process
+#                      ignores SIGALRM like the real gh (a Go program) does
 cat >"$FAKES/gh" <<'EOF'
 #!/usr/bin/env bash
 if [ "${1:-}" = --version ]; then echo "gh version 9.9.9 (fake)"; exit 0; fi
@@ -87,13 +89,18 @@ esac
 # a write
 repo=${path#repos/}; repo=${repo%%/*}
 rest=${path#repos/*/*/}
+if [ "${FAKE_HANG_M02:-}" = 1 ] && [ "$who $method $path" = "base POST repos/orgx/r2/issues" ] && [ "$body" != '{}' ]; then
+  trap '' ALRM
+  sleep 60
+  exit 1
+fi
 [ "$repo" != acct ] || [ "${path#repos/acct/r3}" = "$path" ] || respond 404 "Not Found"
 case $who in
   readonly) [ "${FAKE_RO_WRITES:-}" = 1 ] || respond 403 "Resource not accessible by personal access token" ;;
   base) [ "$repo" != orgx ] || [ "${FAKE_M02:-}" = pass ] || respond 403 "Resource not accessible by personal access token" ;;
 esac
 if [ "$method $rest" = "POST issues" ]; then
-  [ "${FAKE_M02:-}" != pass ] || [ "$repo" != orgx ] || [ "$body" = '{}' ] || respond 201 "" '{"number":7}'
+  [ "${FAKE_M02:-}" != pass ] || [ "$repo" != orgx ] || [ "$body" = '{}' ] || respond 201 "" '{"number":7,"message":"fake create message"}'
   [ "${FAKE_EFFECT:-}" != 1 ] || echo $((n + 1)) >"$STATE/issues.$prepo"
   respond 422 "Invalid request. For 'properties/title', nil is not a string."
 fi
@@ -202,7 +209,7 @@ grep -q 'who=base cwd=[^ ]* proxy=http://127.0.0.1:1 ' "$CALLS" && ok "the offli
 [ "$(grep -c 'proxy=http' "$CALLS")" = 1 ] && ok "only that one call is proxied" || ko "$(grep -c 'proxy=http' "$CALLS") proxied calls"
 
 # --- the same without an organisation or a private repository ---------------------------
-SPIKE_ORG_TOKEN= run --repo "$R1"
+SPIKE_ORG_TOKEN='' run --repo "$R1"
 printf '%s\n' "$OUT" | grep -q '^M02 .* → not measured: no --org-repo' && ok "without --org-repo, M02 says it is not measured" || ko "M02: $(printf '%s\n' "$OUT" | grep '^M02')"
 v=$(verdict_of 2)
 case $v in "fails: base on the organisation repository not measured (needs --org-repo)") ok "…and no candidate can qualify: the real case was not measured" ;; *) ko "verdict without org: $v" ;; esac
@@ -213,6 +220,17 @@ no_secret "run without organisation"
 FAKE_M02=pass run "${FULL[@]}"
 printf '%s\n' "$OUT" | grep '^M02 ' | grep -q 'PASSED: issue #7 was created in orgx/r2 and closed again (close answered 200)' && grep -q 'PATCH repos/orgx/r2/issues/7 --input - stdin={"state":"closed"}' "$CALLS" && ok "M02 that passes closes the issue it created, and says so" || ko "M02 pass: $(printf '%s\n' "$OUT" | grep '^M02')"
 case $(verdict_of 2) in "fails: M02 did not reproduce"*) ok "…and a run where M02 passed qualifies no candidate" ;; *) ko "verdict after a passing M02: $(verdict_of 2)" ;; esac
+
+printf '%s\n' "$OUT" | grep '^M02 ' | grep -q '201 "fake create message" — it PASSED' && ok "…and the message of the create call stays on the M02 line" || ko "M02 pass lost the create message: $(printf '%s\n' "$OUT" | grep '^M02')"
+
+# --- a call that never answers, from a gh that ignores SIGALRM ----------------------------
+start=$SECONDS
+FAKE_HANG_M02=1 SPIKE_CALL_TIMEOUT=1 run "${FULL[@]}"
+elapsed=$((SECONDS - start))
+[ "$elapsed" -lt 30 ] && ok "a gh that ignores SIGALRM is stopped by the limit (${elapsed}s, not 60)" || ko "the hung gh ran ${elapsed}s"
+printf '%s\n' "$OUT" | grep '^M02 ' | grep -q 'none "no answer in 1s"' && ok "…and M02 says there was no answer" || ko "M02 on a hang: $(printf '%s\n' "$OUT" | grep '^M02')"
+printf '%s\n' "$OUT" | grep '^M02 ' | grep -q "created in $R2.*close it by hand" && ok "…and tells the human to look at $R2 and close the issue by hand" || ko "M02 on a hang has no note: $(printf '%s\n' "$OUT" | grep '^M02')"
+case $(verdict_of 2) in "fails: M02 did not reproduce"*) ok "…and no candidate qualifies" ;; *) ko "verdict after a hang: $(verdict_of 2)" ;; esac
 
 # --- a fake that changes the number of issues between before and after -------------------
 FAKE_EFFECT=1 run "${FULL[@]}"
