@@ -51,7 +51,7 @@ The agents decide the rest alone, taking the option closest to existing code. Yo
 - Scope and product: what a user sees, departing from what was asked.
 - Dependencies: a new runtime dependency, any major version upgrade.
 - Process and security: CI, rulesets, quality thresholds, hooks, agent definitions.
-- Release: whether to release, and the version. The release is your act.
+- Release: whether to release, and the version. The release is your act. A profile can hand you more steps: [Approval](docs/configuration.md#approval).
 
 Each role writes down what the next needs: on GitHub (issues, labels, the `agent-review` status) in
 your own project, in local files in [a repository that is not yours](docs/discreet-mode.md). A

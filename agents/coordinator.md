@@ -123,7 +123,7 @@ context.
 
 4. **Design and split.** Dispatch the architect with the epic, including the paths of the
    design's page and README when there is one. The architect's split
-   stays a proposal until the gates below are passed: record no task before, in either mode.
+   stays a proposal until the gate below is passed: record no task before, in either mode.
    - **The brief says the human approves the architecture** (*Who approves each step*) →
      create no task until they have said "architecture ok". Once the architect has
      answered, tell the human, in their language: "**Architecture to approve.** Proposed
