@@ -1715,8 +1715,8 @@ case $dont in
   *) ko "coordinator: does not say when to ask for a release, nor that it does the whole chain once asked" ;;
 esac
 case $dont in
-  *'Decision: release <version> — Reason: <n> changes since <tag>.'*'epic'*'epic.md'*'annotated tag'*)
-    ok "coordinator: when it decides, it records Decision: release on the epic, epic.md when discreet" ;;
+  *'Decision: release <version> — Reason: <n> changes since <tag>.'*'on the epic'*'annotated tag'*)
+    ok "coordinator: when it decides, it records Decision: release on the epic" ;;
   *) ko "coordinator: when it decides a release, it records no Decision: release" ;;
 esac
 case $dont in
@@ -1736,6 +1736,20 @@ esac
 case $step8 in
   *'Release to decide'*'What you do not do'*) ok "coordinator: step 8 points the closing release at What you do not do" ;;
   *) ko "coordinator: step 8 says nothing of a release at the close" ;;
+esac
+case $step8 in
+  *"the brief says the human decides whether to release, and the version"*'Release to decide'*)
+    ok "coordinator: step 8 says Release to decide only on bullet 2's trigger" ;;
+  *) ko "coordinator: step 8 does not tie Release to decide to the brief saying the human decides whether to release, and the version" ;;
+esac
+case $step8 in
+  *"leaves the release to the human's decision"*)
+    ko "coordinator: step 8 says Release to decide whenever the brief leaves the release to the human, which the default brief does" ;;
+  *) ok "coordinator: step 8 does not offer a release on the default brief's wording" ;;
+esac
+case $dont in
+  *'(in discreet mode, in `epic.md`)'*) ko "coordinator: the release decision names epic.md in discreet mode, where the brief forbids publishing" ;;
+  *) ok "coordinator: the release decision has no discreet-mode clause" ;;
 esac
 case $coord_all in
   *'gh release create'*) ko "coordinator: names the release command, which is the brief's" ;;

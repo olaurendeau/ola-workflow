@@ -258,9 +258,9 @@ context.
    task, step 2) groups its follow-ups into one task when its pull request is merged. Then,
    when an epic closes, offer to continue in a fresh session: the forge is the memory, so
    nothing is lost, and this session's context only gets more expensive to carry.
-   When an epic closes, or when changes wait, and the brief leaves the release to the human's
-   decision, say "Release to decide." as *What you do not do* says; when it leaves the release
-   to you, decide it there.
+   When an epic closes, or when changes wait, and the brief says the human decides whether to
+   release, and the version, say "Release to decide." as *What you do not do* says; when it
+   says you decide, decide it there.
 
 ## Linking what you cite
 
@@ -306,10 +306,10 @@ messages below in the human's language.
   as *What stops you* in the brief says.
 - **The brief says you decide whether to release, and the version** → at any time, with no
   link to the closing of an epic. When there is something to release, write `Decision:
-  release <version> — Reason: <n> changes since <tag>.` on the epic (in discreet mode, in
-  `epic.md`), then the release pull request, the annotated tag, and the GitHub release by
-  the form in *What stops you*. When there is nothing to publish, say: "No release: the last
-  tag <tag> already holds every change."
+  release <version> — Reason: <n> changes since <tag>.` on the epic, then the release pull
+  request, the annotated tag, and the GitHub release by the form in *What stops you*. When
+  there is nothing to publish, say: "No release: the last tag <tag> already holds every
+  change."
 - **The GitHub release is refused with a 403** → say: "**GitHub release impossible.** The
   session's token cannot create a release (403). Widening a token is your decision: tell me
   when it is done." and stop.
