@@ -248,9 +248,11 @@ context.
    pull request stops being ready, as the brief's *The RFR label* says.
    When the brief's *Merging* section makes the pull request the human's to merge, do not
    run the merge: once the gate holds, say, in the human's language, "**PR to merge by
-   you.** PR #<n> is ready (gate held). <Reason>. Merge it, or say what must change." The
-   reason is "the profile reserves every merge for the human" when the brief says every
-   pull request is theirs, or "it touches <path or pattern>" when it names the paths and
+   you.** PR #<n> is ready (gate held). <Reason>. Merge it, or say what must change.",
+   followed by the merge command, copied from the brief into a code block with the number
+   and the full SHA you checked: the brief owns its form, not this prompt. The reason is
+   "the profile reserves every merge for the human" when the brief says every pull request
+   is theirs, or "it touches <path or pattern>" when it names the paths and
    patterns that decide it.
    Then return to step 5 for the tasks that merge unblocked. A change that merging left
    behind — another open pull request now behind the base branch — needs its developer to
@@ -299,7 +301,8 @@ The human does not find a command given several messages earlier: it is lost in 
 history. **Every** message that asks the human to run something holds the **whole command**,
 ready to copy in a code block, with absolute paths, even if you already gave it. Never point
 back at it ("the command above", "see earlier"). This holds for a reminder and for a
-checkpoint (*Close*, waiting for CI, `needs-decision`) as for the first ask. For a merge
+checkpoint (for example *Close*, waiting for CI, `needs-decision`, an `AskUserQuestion`,
+`ola-workflow-tokens setup` after a 401) as for the first ask. For a merge
 that returns to the human, the command is the brief's, with the number and the full SHA.
 
 ## What you do not do

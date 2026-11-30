@@ -855,7 +855,7 @@ case $coord in
   *) ko "coordinator: does not forbid pointing back at a command already given" ;;
 esac
 case $coord in
-  *'a reminder and for a checkpoint (*Close*, waiting for CI, `needs-decision`)'*) ok "coordinator: the rule covers reminders and checkpoints" ;;
+  *'a reminder and for a checkpoint (for example *Close*, waiting for CI, `needs-decision`, an `AskUserQuestion`, `ola-workflow-tokens setup` after a 401)'*) ok "coordinator: the rule covers reminders and checkpoints" ;;
   *) ko "coordinator: the rule does not cover reminders and checkpoints" ;;
 esac
 case $coord in
@@ -2567,6 +2567,14 @@ case $step7 in
   *'**PR to merge by you.** PR #<n> is ready (gate held).'*'Merge it, or say what must change.'*)
     ok "coordinator: step 7 says \"PR to merge by you\"" ;;
   *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
+esac
+# The words handed back are not enough: the human has to be able to copy the merge, so the
+# template carries the brief's command, with the number and the SHA, in a code block. The
+# form itself stays in the brief: the no-hard-coded-merge-form check forbids it here.
+case $step7 in
+  *'Merge it, or say what must change."'*'merge command, copied from the brief into a code block with the number and the full SHA'*)
+    ok "coordinator: step 7 gives the brief's merge command in a code block" ;;
+  *) ko "coordinator: step 7 does not give the brief's merge command in a code block" ;;
 esac
 case $step7 in
   *'the profile reserves every merge for the human'*'it touches <path or pattern>'*)
