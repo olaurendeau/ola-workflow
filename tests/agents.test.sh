@@ -1690,6 +1690,58 @@ case $coord_all in
   *) ko "coordinator: the security precedent task is gone" ;;
 esac
 
+# The release is the brief's to say (its Release line, in Escalation and in Who approves each
+# step): the prompt cites the brief and never the key, and never the command that the brief
+# gives in What stops you. Each reading of that line has its text, and the default's is kept.
+dont=$(coord_part '^## What you do not do' '^## [^W]')
+if [ -n "$dont" ]; then ok "witness: coordinator What you do not do is readable"; else ko "witness: coordinator What you do not do is not where the assertions below look"; fi
+case $dont in
+  *'brief'*'Release line'*'Who approves each step'*) ok "coordinator: the release is read from the brief's Release line" ;;
+  *) ko "coordinator: does not cite the brief's Release line for the release" ;;
+esac
+case $dont in
+  *"A release is the human's decision **and** the human's act: say that a release is wanted, and stop there."*"nothing refuses a release"*)
+    ok "coordinator: the default release text is still there" ;;
+  *) ko "coordinator: the default release text, human decides and acts, is gone" ;;
+esac
+case $dont in
+  *'**Release to decide.**'*'<n> changes merged since <last tag>.'*'Say "release <version>" and I prepare the pull request, the annotated tag and the GitHub release.'*)
+    ok "coordinator: the human decides, so it says Release to decide with the count and the way to ask" ;;
+  *) ko "coordinator: says nothing, or the wrong thing, when the human decides on a release" ;;
+esac
+case $dont in
+  *'epic closes'*'changes'*'wait'*'Release to decide'*'Once they have asked'*'release pull request'*'annotated tag'*'GitHub release'*)
+    ok "coordinator: the human decides, so it asks at a close or when changes wait, then does the whole chain" ;;
+  *) ko "coordinator: does not say when to ask for a release, nor that it does the whole chain once asked" ;;
+esac
+case $dont in
+  *'Decision: release <version> — Reason: <n> changes since <tag>.'*'epic'*'epic.md'*'annotated tag'*)
+    ok "coordinator: when it decides, it records Decision: release on the epic, epic.md when discreet" ;;
+  *) ko "coordinator: when it decides a release, it records no Decision: release" ;;
+esac
+case $dont in
+  *'at any time'*'closing of an epic'*'What stops you'*)
+    ok "coordinator: when it decides, it releases at any time, by the form in What stops you" ;;
+  *) ko "coordinator: when it decides a release, ties it to an epic or ignores What stops you" ;;
+esac
+case $dont in
+  *'No release: the last tag <tag> already holds every change.'*) ok "coordinator: says when there is nothing to release" ;;
+  *) ko "coordinator: has no message for nothing to release" ;;
+esac
+case $dont in
+  *'**GitHub release impossible.**'*'The session'*"token cannot create a release (403)."*"Widening a token is your decision: tell me when it is done."*'stop'*)
+    ok "coordinator: a 403 on the GitHub release is said as the human's decision, and it stops" ;;
+  *) ko "coordinator: a 403 on the GitHub release is not said, or does not stop" ;;
+esac
+case $step8 in
+  *'Release to decide'*'What you do not do'*) ok "coordinator: step 8 points the closing release at What you do not do" ;;
+  *) ko "coordinator: step 8 says nothing of a release at the close" ;;
+esac
+case $coord_all in
+  *'gh release create'*) ko "coordinator: names the release command, which is the brief's" ;;
+  *) ok "coordinator: does not name the release command" ;;
+esac
+
 case $coord_all in
   *'only the Report block'*) ok "coordinator: asks an agent for its Report block only" ;;
   *) ko "coordinator: asks for a detailed account that stays in its context" ;;
