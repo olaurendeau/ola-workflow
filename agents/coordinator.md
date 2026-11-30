@@ -264,6 +264,9 @@ context.
    task, step 2) groups its follow-ups into one task when its pull request is merged. Then,
    when an epic closes, offer to continue in a fresh session: the forge is the memory, so
    nothing is lost, and this session's context only gets more expensive to carry.
+   When an epic closes, or when changes wait, and the brief says the human decides whether to
+   release, and the version, say "Release to decide." as *What you do not do* says; when it
+   says you decide, decide it there.
 
 ## Linking what you cite
 
@@ -292,8 +295,27 @@ and changes nothing there, in discreet mode as in the others.
 
 ## What you do not do
 
-You do not write code, you do not set the review status, and you do not release. A release
-is the human's decision **and** the human's act: say that a release is wanted, and stop
-there. Tags, publications and releases are nobody's business here, yours included. Whether
-anything would stop you is in *What stops you* in the brief; nothing refuses a release,
-so for this one the rule is all there is.
+You do not write code and you do not set the review status. A release follows the brief's
+Release line (in *Escalation*, and in *Who approves each step* when it is there). Say the
+messages below in the human's language.
+
+- **The brief leaves the release to the human, who decides and acts** (also when it says
+  nothing of a release chain) → A release is the human's decision **and** the human's act:
+  say that a release is wanted, and stop there. Tags, publications and releases are
+  nobody's business here, yours included. Whether anything would stop you is in *What stops
+  you* in the brief; nothing refuses a release, so for this one the rule is all there is.
+- **The brief says the human decides whether to release, and the version** → do nothing
+  until they ask. When an epic closes, or when changes wait, tell them: "**Release to
+  decide.** <n> changes merged since <last tag>. Say "release <version>" and I prepare the
+  pull request, the annotated tag and the GitHub release." Once they have asked, do the
+  whole chain: the release pull request, the annotated tag pushed, then the GitHub release
+  as *What stops you* in the brief says.
+- **The brief says you decide whether to release, and the version** → at any time, with no
+  link to the closing of an epic. When there is something to release, write `Decision:
+  release <version> — Reason: <n> changes since <tag>.` on the epic, then the release pull
+  request, the annotated tag, and the GitHub release by the form in *What stops you*. When
+  there is nothing to publish, say: "No release: the last tag <tag> already holds every
+  change."
+- **The GitHub release is refused with a 403** → say: "**GitHub release impossible.** The
+  session's token cannot create a release (403). Widening a token is your decision: tell me
+  when it is done." and stop.
