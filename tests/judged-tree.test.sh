@@ -28,7 +28,7 @@ ko() { total=$((total + 1)); echo "FAIL  $1"; failures=$((failures + 1)); }
 # same answer under make and from a shell.
 mk() { env -u MAKEFLAGS -u MAKELEVEL -u MAKEFILES make "$@"; }
 # What a step runs, without the `tree` recipe that names the caller on purpose.
-steps() { mk -n "$@" 2>&1 | grep -E "^(docker|claude|/.*run\.sh)"; }
+steps() { mk -n "$@" 2>&1 | grep -E '^(docker|claude|"/.*run\.sh)'; }
 
 for t in A B; do
   mkdir -p "$WORK/$t/sub" "$WORK/$t/tests"
@@ -43,8 +43,7 @@ B=$WORK/B
 # --- Each step names the tree of the Makefile it reads ------------------------------------
 # From A with B's Makefile (`make -f`), CURDIR is A: the steps used to judge A while the
 # Makefile belonged to B, and with `-C`, B while the shell was in A. Neither is wrong by
-# itself; what was wrong is that nothing said which, and a tree other than the caller's
-# was judged without a word.
+# itself; what was wrong is that nothing said which.
 lint=$(cd "$A" && steps lint)
 case $lint in
   *"$A:/mnt"*"A.sh"*) ok "lint: from A, mounts A and lints A's scripts" ;;
@@ -67,13 +66,13 @@ esac
 
 tst=$(cd "$A" && steps -f "$B/Makefile" test)
 case $tst in
-  *"$B/tests/run.sh"*) ok "test: runs the suites of the Makefile's tree, by absolute path" ;;
+  *"\"$B/tests/run.sh\""*) ok "test: runs the suites of the Makefile's tree, by absolute path" ;;
   *) ko "test: does not run B's tests/run.sh by absolute path: $tst" ;;
 esac
 
 val=$(cd "$A" && steps -f "$B/Makefile" validate)
 case $val in
-  *"validate --strict $B"*"validate --strict $B/.claude-plugin/plugin.json"*) ok "validate: names the Makefile's tree for both manifests" ;;
+  *"validate --strict \"$B\""*"validate --strict \"$B/.claude-plugin/plugin.json\""*) ok "validate: names the Makefile's tree for both manifests" ;;
   *) ko "validate: does not name B for both manifests: $val" ;;
 esac
 case $val in
@@ -81,36 +80,89 @@ case $val in
   *) ok "validate: never names the other tree" ;;
 esac
 
-# --- A step run from another tree refuses, naming both --------------------------------------
-out=$(cd "$A" && mk -f "$B/Makefile" tree 2>&1); rc=$?
-if [ "$rc" -ne 0 ]; then ok "tree: B's Makefile run from A refuses"; else ko "tree: B's Makefile run from A is accepted: $out"; fi
-case $out in
-  *"$A"*"$B"* | *"$B"*"$A"*) ok "tree: the refusal names both trees" ;;
-  *) ko "tree: the refusal does not name both trees: $out" ;;
-esac
-
-out=$(cd "$A" && mk -C "$B" tree 2>&1); rc=$?
-if [ "$rc" -ne 0 ]; then ok "tree: make -C B run from A refuses"; else ko "tree: make -C B run from A is accepted: $out"; fi
-
-out=$(cd "$A" && mk -f "$B/Makefile" lint 2>&1); rc=$?
-if [ "$rc" -ne 0 ]; then ok "lint: a refused tree stops the step before docker"; else ko "lint: a refused tree does not stop the step: $out"; fi
-case $out in
-  *"docker run"*) ko "lint: a refused tree still reached docker" ;;
-  *) ok "lint: a refused tree never reached docker" ;;
-esac
-
-# --- And accepts its own, from the top or from a subdirectory, saying which ------------------
+# --- `tree` says which tree is judged, and refuses nobody ------------------------------------
+# `make -C <worktree> check` from another checkout is a legitimate way to judge that worktree
+# (it worked before #264), and a launcher that sets the working directory without a shell
+# leaves $PWD stale: neither is a wrong tree, so `tree` announces and never refuses.
 out=$(cd "$A" && mk tree 2>&1); rc=$?
 if [ "$rc" -eq 0 ]; then ok "tree: A from A is accepted"; else ko "tree: A from A is refused: $out"; fi
 case $out in
-  *"$A"*) ok "tree: says which tree is judged" ;;
+  "judging $A") ok "tree: says which tree is judged" ;;
   *) ko "tree: does not say which tree is judged: $out" ;;
 esac
 out=$(cd "$A/sub" && mk -f ../Makefile tree 2>&1); rc=$?
 if [ "$rc" -eq 0 ]; then ok "tree: A from one of its subdirectories is accepted"; else ko "tree: A from A/sub is refused: $out"; fi
-# No PWD, no caller to compare with: that is a run from cron or `env -i`, not a wrong tree.
+out=$(cd "$A" && mk -C "$B" tree 2>&1); rc=$?
+if [ "$rc" -eq 0 ]; then ok "tree: make -C B run from A is accepted"; else ko "tree: make -C B run from A is refused: $out"; fi
+case $out in
+  *"judging $B") ok "tree: make -C B run from A says it judges B" ;;
+  *) ko "tree: make -C B run from A does not say B: $out" ;;
+esac
+out=$(cd "$A" && mk -f "$B/Makefile" tree 2>&1); rc=$?
+if [ "$rc" -eq 0 ]; then ok "tree: make -f B/Makefile run from A is accepted"; else ko "tree: make -f B/Makefile run from A is refused: $out"; fi
+case $out in
+  *"judging $B") ok "tree: make -f B/Makefile run from A says it judges B" ;;
+  *) ko "tree: make -f B/Makefile run from A does not say B: $out" ;;
+esac
+# A stale PWD: a launcher that sets the cwd without a shell (Python subprocess, an agent
+# harness) leaves PWD as it was, and the tree judged is still the Makefile's.
+out=$(cd "$A" && PWD="$B" mk tree 2>&1); rc=$?
+if [ "$rc" -eq 0 ]; then ok "tree: a stale PWD is not a refusal"; else ko "tree: a stale PWD is refused: $out"; fi
+case $out in
+  *"judging $A") ok "tree: a stale PWD still judges the Makefile's tree" ;;
+  *) ko "tree: a stale PWD changes the tree judged: $out" ;;
+esac
 out=$(cd "$A" && env -i PATH="$PATH" make tree 2>&1); rc=$?
-if [ "$rc" -eq 0 ]; then ok "tree: without PWD there is nothing to contradict"; else ko "tree: refuses without PWD: $out"; fi
+if [ "$rc" -eq 0 ]; then ok "tree: without PWD it is accepted"; else ko "tree: refuses without PWD: $out"; fi
+
+# --- A file in MAKEFILES does not become the Makefile ----------------------------------------
+printf 'extra:\n\t@true\n' >"$WORK/extra.mk"
+out=$(cd "$A" && MAKEFILES="$WORK/extra.mk" env -u MAKEFLAGS -u MAKELEVEL make tree 2>&1); rc=$?
+case $out in
+  "judging $A") ok "tree: a file listed in MAKEFILES does not change the tree judged" ;;
+  *) ko "tree: a file listed in MAKEFILES changes the tree judged (rc $rc): $out" ;;
+esac
+
+# --- A path with a space, as it worked before: the steps quote it ------------------------------
+S="$WORK/with space"
+mkdir -p "$S/tests"
+cp "$ROOT/Makefile" "$S/Makefile"
+printf '#!/bin/sh\n' >"$S/S.sh"
+git -C "$S" init -q
+git -C "$S" add -A
+out=$(cd "$S" && mk tree 2>&1); rc=$?
+case $out in
+  "judging $S") ok "space: make in the tree says which tree is judged" ;;
+  *) ko "space: make in the tree does not name it (rc $rc): $out" ;;
+esac
+out=$(cd "$A" && mk -C "$S" tree 2>&1); rc=$?
+case $out in
+  *"judging $S") ok "space: make -C names the tree" ;;
+  *) ko "space: make -C does not name the tree (rc $rc): $out" ;;
+esac
+lint=$(cd "$S" && steps lint)
+case $lint in
+  *"-v \"$S:/mnt\""*"S.sh"*) ok "space: lint mounts the tree, quoted, with its scripts" ;;
+  *) ko "space: lint does not mount the tree with its scripts: $lint" ;;
+esac
+tst=$(cd "$S" && steps test)
+case $tst in
+  "\"$S/tests/run.sh\"") ok "space: test runs one quoted run.sh" ;;
+  *) ko "space: test does not run one quoted run.sh: $tst" ;;
+esac
+val=$(cd "$A" && steps -C "$S" validate)
+case $val in
+  *"validate --strict \"$S\""*"validate --strict \"$S/.claude-plugin/plugin.json\""*) ok "space: validate quotes both manifests" ;;
+  *) ko "space: validate does not quote both manifests: $val" ;;
+esac
+# And really run, not only printed: a tests/run.sh that records its own arguments.
+printf '#!/bin/sh\necho "ran in $(pwd)"\n' >"$S/tests/run.sh"
+chmod +x "$S/tests/run.sh"
+out=$(cd "$A" && mk -C "$S" test 2>&1); rc=$?
+case $out in
+  *"ran in $S"*) ok "space: make test runs the suites of the tree" ;;
+  *) ko "space: make test does not run the suites (rc $rc): $out" ;;
+esac
 
 # --- The runner: a FAIL line ends the run, whatever the suite said after it -------------------
 mkdir -p "$WORK/R/tests"

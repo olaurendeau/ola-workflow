@@ -8,7 +8,8 @@ For whoever changes the plugin itself. Using it on a project is in the [README](
 make check     # everything the CI runs: lint, test, validate
 make lint      # shellcheck, in its own container (needs Docker, nothing else to install)
 make test      # the bash suites: tests/run.sh
-make validate  # claude plugin validate --strict .
+make tree      # says which tree the checks judge: the Makefile's own, whatever the current directory (`make -C <worktree> check` judges that worktree)
+make validate  # claude plugin validate --strict, on the manifests of that tree
 make spike     # replays the agent-identity spike
 make spike-artifact  # prints how to replay the artifact spike, by hand
 scripts/spike/gitlab-forge.sh --dry-run  # prints what the GitLab spike measures, offline; a real run is the human's, on a throwaway project of gitlab.com (self-managed is not measured)
