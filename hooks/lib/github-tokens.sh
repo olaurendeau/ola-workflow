@@ -3,9 +3,10 @@
 # GitHub enforces the roles here, not a reading of the command line. Every agent works with
 # the **base** token, which can neither merge nor write a commit status: GitHub refuses
 # both with a 403, however the command is spelled — `gh`, `gh api`, an alias, `eval`, a
-# script. Two commands, in one exact form each, get a stronger token (hooks/elevate.sh):
+# script. Three commands, in one exact form each, get a stronger token (hooks/elevate.sh):
 #
 #   merge   the coordinator's `gh pr merge`        Contents: write
+#           and its `gh release create`, when approval.release lets it: the same token
 #   review  the pr-reviewer's review status        Commit statuses: write
 #
 # When anything goes wrong, nobody gains a right, they lose one: a form the hook does not

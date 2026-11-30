@@ -216,6 +216,98 @@ untouched "$PLUS"     "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f c
 # `.` in a status name is a literal, not "any character".
 untouched "$CUSTOM"   "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f context=ciXreview"
 
+# The release: a third form, the coordinator's, with the merge token, only where the profile's
+# approval.release is exactly "agent" or "human".
+release_elevated() { # release_elevated <dir> <command> → allowed, run with the merge token
+  local dir=$1 cmd=$2 out
+  out=$(elevate "$dir" "$C" "$cmd" 2>&1)
+  if [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out" 2>/dev/null)" = allow ] &&
+     [ "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$out")" = \
+       "bash $(printf '%q' "$ROOT/hooks/lib/with-token.sh") github merge $cmd" ] &&
+     [ "$(jq -r '.hookSpecificOutput.updatedInput.description' <<<"$out")" = kept ] &&
+     [[ $(jq -r '.hookSpecificOutput.permissionDecisionReason' <<<"$out") == *release* ]]; then
+    ok "elevated release (merge token): $cmd"
+  else
+    ko "elevated release (merge token): $cmd — got: ${out:-nothing}"
+  fi
+}
+REL_AGENT=$(project relagent '{"mode":"integrated","approval":{"release":"agent"}}')
+REL_HUMAN=$(project relhuman '{"mode":"integrated","approval":{"release":"human"}}')
+REL="gh release create v1.2.3 --verify-tag --notes-from-tag --title 'v1.2.3: the release'"
+release_elevated "$REL_AGENT" "$REL"
+release_elevated "$REL_HUMAN" "$REL"
+release_elevated "$REL_AGENT" "gh release create 0.10.0-rc.1 --verify-tag --notes-from-tag --title ''"
+release_elevated "$REL_AGENT" "gh release create v1 --verify-tag --notes-from-tag --title 'a \$(id) \`b\` ; | & \"c\"'"
+# The merge form is as it was, beside a profile with the key.
+elevated merge "$REL_AGENT" "$C" "$MERGE"
+
+# Where the profile does not say "agent" or "human": the command runs with the base token.
+n=0
+for json in '{"mode":"integrated"}' '{"mode":"integrated","approval":{}}' \
+            '{"mode":"integrated","approval":{"merge":"agent"}}' \
+            '{"mode":"integrated","approval":{"release":null}}' \
+            '{"mode":"integrated","approval":{"release":"maybe"}}' \
+            '{"mode":"integrated","approval":{"release":"Agent"}}' \
+            '{"mode":"integrated","approval":{"release":["agent"]}}' \
+            '{"mode":"integrated","approval":{"release":"agent\n"}}' \
+            '{"mode":"integrated","approval":{"release":{"agent":true}}}' \
+            '{"mode":"integrated","approval":"agent"}' '{"mode":"integrated","approval":["release"]}' \
+            '{"mode":"integrated","approval":null}' \
+            '{"mode":"discreet","approval":{"release":"agent"}}' \
+            '{"mode":"discreet","approval":{"release":"human"}}' \
+            '{"mode":"integrated","github_tokens":"off","approval":{"release":"agent"}}' \
+            '{"mode":"integrated","github_tokens":"off","approval":{"release":"human"}}' \
+            '{"mode":"integrated","forge":"gitlab","approval":{"release":"agent"}}' \
+            '{"mode":"bogus","approval":{"release":"agent"}}'; do
+  n=$((n + 1))
+  untouched "$(project "rel$n" "$json")" "$C" "$REL"
+done
+
+# Another role, no role, someone else's agent.
+untouched "$REL_AGENT" "$R" "$REL"
+untouched "$REL_AGENT" "$D" "$REL"
+untouched "$REL_AGENT" ""   "$REL"
+untouched "$REL_AGENT" "other-plugin:coordinator" "$REL"
+
+# Not the form.
+for cmd in \
+  "gh release create v1 --notes-from-tag --title 'x'" \
+  "gh release create v1 --verify-tag --title 'x'" \
+  "gh release create v1 --verify-tag --notes-file x --title 'x'" \
+  "gh release create v1 --verify-tag --notes-from-tag --notes-file x --title 'x'" \
+  "gh release create v1 --verify-tag --notes-from-tag --target main --title 'x'" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' --target main" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' --draft" \
+  "gh release create v1 --verify-tag --notes-from-tag --draft --title 'x'" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' dist.zip" \
+  "gh release create v1 dist.zip --verify-tag --notes-from-tag --title 'x'" \
+  "gh release create v1 --verify-tag --notes-from-tag" \
+  "gh release create --verify-tag --notes-from-tag --title 'x'" \
+  "gh release create -v1 --verify-tag --notes-from-tag --title 'x'" \
+  "gh release create --draft --verify-tag --notes-from-tag --title 'x'" \
+  "gh release create v1 --verify-tag --notes-from-tag --title \"x\"" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'it's'" \
+  "gh release create v1 --verify-tag --notes-from-tag --title x" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x'; rm -rf ~" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' && gh pr merge 1 --admin" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' | tee log" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' > out" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' &" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'x' \$(id)" \
+  "gh release create v1\$(id) --verify-tag --notes-from-tag --title 'x'" \
+  "gh release create v1;id --verify-tag --notes-from-tag --title 'x'" \
+  "gh release create v1/x --verify-tag --notes-from-tag --title 'x'" \
+  " $REL" \
+  "GH_TOKEN=x $REL" \
+  "gh release delete v1 --yes" \
+  "gh release upload v1 dist.zip" \
+  "gh release edit v1 --draft=false" \
+  "$REL"$'\n'"echo second line" \
+  "gh release create v1 --verify-tag --notes-from-tag --title 'two"$'\n'"lines'"; do
+  untouched "$REL_AGENT" "$C" "$cmd"
+  untouched "$REL_HUMAN" "$C" "$cmd"
+done
+
 # Another tool, and a payload with no command.
 out=$(jq -n --arg d "$INTEGRATED" '{tool_name:"Edit",cwd:$d,agent_type:"ola-workflow:coordinator",tool_input:{file_path:"x"}}' |
   bash "$ROOT/hooks/elevate.sh" 2>&1)

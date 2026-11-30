@@ -1458,6 +1458,9 @@ forbid_key preview '(npm run dev|yarn dev|pnpm dev|rails server|https?://localho
 forbid_key forge '\bglab [a-z]|merge_request\.|GITLAB_TOKEN' \
   'a GitLab command or token'
 forbid_key escalation_extra 'escalation_extra' 'the escalation list itself'
+# Who approves each step is the project's: a prompt that names the key, or a value of it, has
+# decided for every project. The prompts cite the brief, which says what this profile asks.
+forbid_key approval '\bapproval\.|human_when' 'who approves a step'
 # The paths that get a security review, and the command that matches them, are the brief's:
 # a prompt that lists them has decided for every project which files are worth a look.
 forbid_key security '(security\.paths|:\(glob\)|security-precedents)' \
@@ -1567,6 +1570,70 @@ for part in step3b step6; do
     *) ko "coordinator: $part sends to an agent without the resume rule" ;;
   esac
 done
+# The gates the human holds on the design and on the architecture: the prompt cites the brief
+# for whether a gate is there (the key is the project's, and forbid_key approval keeps it out
+# of every prompt), says what the human is told and what unlocks the step, where a refusal
+# goes back to, and that a silence leaves the coordinator stopped.
+step4=$(coord_part '^4\\. \\*\\*Design and split' '^5\\. \\*\\*')
+if [ -n "$step4" ]; then ok "witness: coordinator step4 is readable"; else ko "witness: coordinator step4 is not where the assertions below look"; fi
+case $step3b in
+  *'brief says the human approves the design'*'Design to approve.'*'nothing moves without your agreement'*'Only "design ok" lets you go on'*)
+    ok "coordinator: 3b cites the brief for the design gate, says what to tell the human and what unlocks" ;;
+  *) ko "coordinator: 3b does not stop for the human on the design when the brief says so" ;;
+esac
+case $step3b in
+  *'Done when'*'current revision is approved'*'human holds the gate'*'"design ok"'*)
+    ok "coordinator: 3b is not done on the reviewer's approval alone when the human holds the gate" ;;
+  *) ko "coordinator: 3b can be read as done once the design-reviewer approves, the human holding the gate" ;;
+esac
+case $step3b in
+  *'before step 4'*'refusal'*'back to the product-designer'*'remark'*'epic'*)
+    ok "coordinator: 3b sends a refusal back to the product-designer, the remark written on the epic" ;;
+  *) ko "coordinator: 3b does not send a refusal of the design back to the product-designer" ;;
+esac
+case $step3b in
+  *'No answer'*'stopped'*'report'*'epic.md'*)
+    ok "coordinator: 3b stays stopped without an answer, says so, and traces it in epic.md when discreet" ;;
+  *) ko "coordinator: 3b does not stay stopped on a design nobody answered" ;;
+esac
+case $step4 in
+  *'brief says the human approves the architecture'*'no task'*'"architecture ok"'*'Architecture to approve.'*'Proposed split:'*'dependencies:'*)
+    ok "coordinator: step 4 cites the brief, creates no task before \"architecture ok\", and says what is proposed" ;;
+  *) ko "coordinator: step 4 does not hold the tasks until the human has approved the architecture" ;;
+esac
+case $step4 in
+  *'refusal'*'back to the architect'*)
+    ok "coordinator: step 4 sends a refusal back to the architect" ;;
+  *) ko "coordinator: step 4 does not send a refusal of the architecture back to the architect" ;;
+esac
+case $step4 in
+  *'No answer'*'stopped'*'report'*'epic.md'*)
+    ok "coordinator: step 4 stays stopped without an answer, says so, and traces it in epic.md when discreet" ;;
+  *) ko "coordinator: step 4 does not stay stopped on an architecture nobody answered" ;;
+esac
+case $step4 in
+  *'"Architecture: no stop for the human"'*'does not mark'*'default'*)
+    ok "coordinator: step 4 quotes the brief's words for an architecture left to the workflow" ;;
+  *) ko "coordinator: step 4 does not quote the brief's words for an architecture left to the workflow" ;;
+esac
+case $step4 in
+  *'"architecture ok"'*'the gate above'*'record each task'*'create each task'*)
+    ok "coordinator: step 4 puts the gate before the creation of the tasks" ;;
+  *) ko "coordinator: step 4 creates the tasks before it has said they wait for the gate" ;;
+esac
+step4_before_gate=${step4%%'"architecture ok"'*}
+case $step4_before_gate in
+  *[Rr]ecord' each task'*|*[Cc]reate' each task'*)
+    ko "coordinator: step 4 reads as recording the tasks before the architecture gate" ;;
+  *'record no task'*'either mode'*)
+    ok "coordinator: step 4 records no task before the gate, in either mode" ;;
+  *) ko "coordinator: step 4 does not say that no task is recorded before the gate in either mode" ;;
+esac
+case $step4 in
+  *'does not mark'*'default'*'Decision: … — Reason: …'*'epic'*)
+    ok "coordinator: step 4 records a Decision on the epic when the profile itself leaves the architecture to the workflow" ;;
+  *) ko "coordinator: step 4 does not record that the workflow approved the architecture" ;;
+esac
 case $step6 in
   *'CI is still running'*'does not wait'*'neither do you'*'next agent report'*'tell the human'*'merge is waiting for CI'*)
     ok "coordinator: reads a running CI again at the next agent report, and tells the human the merge waits" ;;
@@ -1623,6 +1690,72 @@ case $coord_all in
   *) ko "coordinator: the security precedent task is gone" ;;
 esac
 
+# The release is the brief's to say (its Release line, in Escalation and in Who approves each
+# step): the prompt cites the brief and never the key, and never the command that the brief
+# gives in What stops you. Each reading of that line has its text, and the default's is kept.
+dont=$(coord_part '^## What you do not do' '^## [^W]')
+if [ -n "$dont" ]; then ok "witness: coordinator What you do not do is readable"; else ko "witness: coordinator What you do not do is not where the assertions below look"; fi
+case $dont in
+  *'brief'*'Release line'*'Who approves each step'*) ok "coordinator: the release is read from the brief's Release line" ;;
+  *) ko "coordinator: does not cite the brief's Release line for the release" ;;
+esac
+case $dont in
+  *"A release is the human's decision **and** the human's act: say that a release is wanted, and stop there."*"nothing refuses a release"*)
+    ok "coordinator: the default release text is still there" ;;
+  *) ko "coordinator: the default release text, human decides and acts, is gone" ;;
+esac
+case $dont in
+  *'**Release to decide.**'*'<n> changes merged since <last tag>.'*'Say "release <version>" and I prepare the pull request, the annotated tag and the GitHub release.'*)
+    ok "coordinator: the human decides, so it says Release to decide with the count and the way to ask" ;;
+  *) ko "coordinator: says nothing, or the wrong thing, when the human decides on a release" ;;
+esac
+case $dont in
+  *'epic closes'*'changes'*'wait'*'Release to decide'*'Once they have asked'*'release pull request'*'annotated tag'*'GitHub release'*)
+    ok "coordinator: the human decides, so it asks at a close or when changes wait, then does the whole chain" ;;
+  *) ko "coordinator: does not say when to ask for a release, nor that it does the whole chain once asked" ;;
+esac
+case $dont in
+  *'Decision: release <version> — Reason: <n> changes since <tag>.'*'on the epic'*'annotated tag'*)
+    ok "coordinator: when it decides, it records Decision: release on the epic" ;;
+  *) ko "coordinator: when it decides a release, it records no Decision: release" ;;
+esac
+case $dont in
+  *'at any time'*'closing of an epic'*'What stops you'*)
+    ok "coordinator: when it decides, it releases at any time, by the form in What stops you" ;;
+  *) ko "coordinator: when it decides a release, ties it to an epic or ignores What stops you" ;;
+esac
+case $dont in
+  *'No release: the last tag <tag> already holds every change.'*) ok "coordinator: says when there is nothing to release" ;;
+  *) ko "coordinator: has no message for nothing to release" ;;
+esac
+case $dont in
+  *'**GitHub release impossible.**'*'The session'*"token cannot create a release (403)."*"Widening a token is your decision: tell me when it is done."*'stop'*)
+    ok "coordinator: a 403 on the GitHub release is said as the human's decision, and it stops" ;;
+  *) ko "coordinator: a 403 on the GitHub release is not said, or does not stop" ;;
+esac
+case $step8 in
+  *'Release to decide'*'What you do not do'*) ok "coordinator: step 8 points the closing release at What you do not do" ;;
+  *) ko "coordinator: step 8 says nothing of a release at the close" ;;
+esac
+case $step8 in
+  *"the brief says the human decides whether to release, and the version"*'Release to decide'*)
+    ok "coordinator: step 8 says Release to decide only on bullet 2's trigger" ;;
+  *) ko "coordinator: step 8 does not tie Release to decide to the brief saying the human decides whether to release, and the version" ;;
+esac
+case $step8 in
+  *"leaves the release to the human's decision"*)
+    ko "coordinator: step 8 says Release to decide whenever the brief leaves the release to the human, which the default brief does" ;;
+  *) ok "coordinator: step 8 does not offer a release on the default brief's wording" ;;
+esac
+case $dont in
+  *'(in discreet mode, in `epic.md`)'*) ko "coordinator: the release decision names epic.md in discreet mode, where the brief forbids publishing" ;;
+  *) ok "coordinator: the release decision has no discreet-mode clause" ;;
+esac
+case $coord_all in
+  *'gh release create'*) ko "coordinator: names the release command, which is the brief's" ;;
+  *) ok "coordinator: does not name the release command" ;;
+esac
+
 case $coord_all in
   *'only the Report block'*) ok "coordinator: asks an agent for its Report block only" ;;
   *) ko "coordinator: asks for a detailed account that stays in its context" ;;
@@ -1634,7 +1767,6 @@ esac
 # its heading and the next, and the commands out of it, so a mention elsewhere in the file
 # cannot satisfy these.
 resume_state=$(coord_part '^## Resume the state' '^## ')
-step4=$(coord_part '^4\\. \\*\\*Design and split' '^5\\. \\*\\*')
 for part in resume_state step4; do
   if [ -n "${!part}" ]; then
     ok "witness: coordinator $part is readable"
@@ -2398,6 +2530,22 @@ esac
 case $step7 in
   *'--add-label'*|*'--remove-label'*) ko "coordinator: step 7 repeats the label commands the brief owns" ;;
   *) ok "coordinator: step 7 does not repeat the label commands" ;;
+esac
+# A pull request the brief reserves for the human is not merged: step 7 says so in one
+# sentence with the reason, and cites the brief's Merging section for who merges.
+case $step7 in
+  *"brief's *Merging* section"*) ok "coordinator: step 7 cites the brief's Merging section" ;;
+  *) ko "coordinator: step 7 does not cite the brief's Merging section for who merges" ;;
+esac
+case $step7 in
+  *'**PR to merge by you.** PR #<n> is ready (gate held).'*'Merge it, or say what must change.'*)
+    ok "coordinator: step 7 says \"PR to merge by you\"" ;;
+  *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
+esac
+case $step7 in
+  *'the profile reserves every merge for the human'*'it touches <path or pattern>'*)
+    ok "coordinator: step 7 gives both reasons" ;;
+  *) ko "coordinator: step 7 lacks one of the two reasons a pull request is the human's" ;;
 esac
 
 # Design: where it is documented, where it is staged, and whether it may leave the machine.

@@ -110,14 +110,35 @@ context.
      fresh agent is the rule *Resume or start fresh*, above.
    - **The designer disputes a finding with a reason, or one survives two cycles** → ask the
      human, record the answer in the epic; the reviewer treats it as settled.
-   - Record each verdict in the epic. Done when the current revision is approved.
+   - **The brief says the human approves the design** (the *Approval* line of its *Design*
+     section) → once the reviewer has approved the current revision, stop before step 4 and
+     tell the human, in their language: "**Design to approve.** The design-reviewer approved
+     it; nothing moves without your agreement. Page: <path or URL>. Answer "design ok" to
+     continue, or say what must change." Only "design ok" lets you go on. A refusal goes
+     back to the product-designer with the remark, which you write in the epic, and the
+     design is reviewed again. No answer leaves you stopped: say so in your report; in
+     discreet mode, the trace goes in `epic.md` of the memory directory.
+   - Record each verdict in the epic. Done when the current revision is approved and, when
+     the human holds the gate, the human has said "design ok".
 
 4. **Design and split.** Dispatch the architect with the epic, including the paths of the
-   design's page and README when there is one. Record each task in
-   dependency order, with the files it touches, the tests it needs and what "done" means.
-   In integrated mode, create each task as a sub-issue of the epic and link each task to its
-   epic the way the brief says: the link then lives on the forge, whatever language the
-   issues are in, and *Resume the state* has it to show.
+   design's page and README when there is one. The architect's split
+   stays a proposal until the gates below are passed: record no task before, in either mode.
+   - **The brief says the human approves the architecture** (*Who approves each step*) →
+     create no task until they have said "architecture ok". Once the architect has
+     answered, tell the human, in their language: "**Architecture to approve.** Proposed
+     split: <n> tasks, dependencies: <list>. Answer "architecture ok" to create the tasks,
+     or say what must change." A refusal goes back to the architect with the remark, which
+     you write in the epic. No answer leaves you stopped: say so in your report; in
+     discreet mode, the trace goes in `epic.md` of the memory directory.
+   - **The brief says "Architecture: no stop for the human" and does not mark it as a
+     default** (the project chose it) → write `Decision: … — Reason: …` on the epic, naming
+     the split you kept, and go on.
+   Once the gate above (if there is one) is passed, record each task in dependency order,
+   with the files it touches, the tests it needs and what "done" means. In integrated mode,
+   create each task as a sub-issue of the epic and link each task to its epic the way the brief says:
+   the link then lives on the forge, whatever language the issues are in, and *Resume the state*
+   has it to show.
    Done when every task names its dependencies.
 
 5. **Build.** For each task whose dependencies are merged, dispatch a developer with the
@@ -225,6 +246,12 @@ context.
 7. **Merge**, under the gate in the brief, checked on the forge for the current head SHA.
    In integrated mode, the `RFR` label goes on before the merge and comes off when the
    pull request stops being ready, as the brief's *The RFR label* says.
+   When the brief's *Merging* section makes the pull request the human's to merge, do not
+   run the merge: once the gate holds, say, in the human's language, "**PR to merge by
+   you.** PR #<n> is ready (gate held). <Reason>. Merge it, or say what must change." The
+   reason is "the profile reserves every merge for the human" when the brief says every
+   pull request is theirs, or "it touches <path or pattern>" when it names the paths and
+   patterns that decide it.
    Then return to step 5 for the tasks that merge unblocked. A change that merging left
    behind — another open pull request now behind the base branch — needs its developer to
    catch up, and a new head SHA needs a new review — a confirmation, when the catch-up left
@@ -237,6 +264,9 @@ context.
    task, step 2) groups its follow-ups into one task when its pull request is merged. Then,
    when an epic closes, offer to continue in a fresh session: the forge is the memory, so
    nothing is lost, and this session's context only gets more expensive to carry.
+   When an epic closes, or when changes wait, and the brief says the human decides whether to
+   release, and the version, say "Release to decide." as *What you do not do* says; when it
+   says you decide, decide it there.
 
 ## Linking what you cite
 
@@ -265,8 +295,27 @@ and changes nothing there, in discreet mode as in the others.
 
 ## What you do not do
 
-You do not write code, you do not set the review status, and you do not release. A release
-is the human's decision **and** the human's act: say that a release is wanted, and stop
-there. Tags, publications and releases are nobody's business here, yours included. Whether
-anything would stop you is in *What stops you* in the brief; nothing refuses a release,
-so for this one the rule is all there is.
+You do not write code and you do not set the review status. A release follows the brief's
+Release line (in *Escalation*, and in *Who approves each step* when it is there). Say the
+messages below in the human's language.
+
+- **The brief leaves the release to the human, who decides and acts** (also when it says
+  nothing of a release chain) → A release is the human's decision **and** the human's act:
+  say that a release is wanted, and stop there. Tags, publications and releases are
+  nobody's business here, yours included. Whether anything would stop you is in *What stops
+  you* in the brief; nothing refuses a release, so for this one the rule is all there is.
+- **The brief says the human decides whether to release, and the version** → do nothing
+  until they ask. When an epic closes, or when changes wait, tell them: "**Release to
+  decide.** <n> changes merged since <last tag>. Say "release <version>" and I prepare the
+  pull request, the annotated tag and the GitHub release." Once they have asked, do the
+  whole chain: the release pull request, the annotated tag pushed, then the GitHub release
+  as *What stops you* in the brief says.
+- **The brief says you decide whether to release, and the version** → at any time, with no
+  link to the closing of an epic. When there is something to release, write `Decision:
+  release <version> — Reason: <n> changes since <tag>.` on the epic, then the release pull
+  request, the annotated tag, and the GitHub release by the form in *What stops you*. When
+  there is nothing to publish, say: "No release: the last tag <tag> already holds every
+  change."
+- **The GitHub release is refused with a 403** → say: "**GitHub release impossible.** The
+  session's token cannot create a release (403). Widening a token is your decision: tell me
+  when it is done." and stop.

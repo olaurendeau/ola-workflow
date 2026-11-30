@@ -6,15 +6,34 @@ token. It reads the code, writes pull requests and issues and reads statuses, an
 neither merge nor write a commit status. GitHub refuses those two with a 403, however the
 command is written: `gh pr merge`, `gh api -X PUT …/merge`, `curl`, a script, an alias.
 
-Two commands, in one exact form each, run with a stronger token:
+Three commands, in one exact form each, run with a stronger token:
 
 | who | the command, exactly | token | its permissions |
 |---|---|---|---|
 | coordinator | `gh pr merge <N> --squash --match-head-commit <SHA>` | merge | contents: write, pull requests: write |
+| coordinator, if `approval.release` is `"agent"` or `"human"` | `gh release create <tag> --verify-tag --notes-from-tag --title '<title>'` | merge | contents: write, pull requests: write |
 | pr-reviewer | `gh api repos/{owner}/{repo}/statuses/<SHA> -f state=… -f context=<review_status> [-f description='…'] [-f target_url=…]` | review | commit statuses: write |
 | everyone | anything else | base | contents: read, pull requests: write, issues: write, commit statuses: read, actions: read |
 
 `<SHA>` is the full 40 characters, and nothing may come before, after or around the command.
+
+The release is the third form and takes no token of its own: it runs with the merge token,
+which already holds `contents: write`, the permission a release needs. The hook elevates it
+only in integrated mode, with `github_tokens` on, for the coordinator, and when the profile's
+`approval.release` is exactly `"agent"` or `"human"`; with the key absent, in discreet mode or
+for another role, the command runs with the base token and GitHub refuses it. At `"human"`
+the brief, not the hook, keeps the coordinator from releasing until you have asked.
+
+The form is narrow on purpose. `--verify-tag` makes GitHub refuse a tag that does not exist,
+instead of creating one from the head of a branch: the tag is the annotated one the
+coordinator pushed. `--notes-from-tag` takes the notes from that tag, so the command reads no
+file: with `--notes-file <path>` the coordinator would publish any file it names (a `.env`, a
+key). `--target`, `--draft` and an attached file are not in the form either, and a tag that
+starts with `-` is not read as one.
+
+Because the merge token can write contents, a ruleset is worth setting: block direct pushes to
+the base branch and the deletion or the update of release tags, so that a release cannot
+publish anything that was not reviewed.
 
 The base token cannot read check runs: GitHub gives the Checks API to no fine-grained token
 (a classic one with `repo` can read it), so `gh pr checks` fails with "Resource not
@@ -29,7 +48,7 @@ How it is wired:
   `CLAUDE_ENV_FILE`. Claude Code sources that file before each Bash command, subagents
   included (measured on 2.1.302). The line looks the base token up in the keychain each
   time, so the token is never written to a file.
-- [`hooks/elevate.sh`](../hooks/elevate.sh), on `PreToolUse` for Bash, recognises the two forms
+- [`hooks/elevate.sh`](../hooks/elevate.sh), on `PreToolUse` for Bash, recognises the three forms
   with one regular expression each, over a character set with no shell metacharacter in it.
   It checks that the role owns the form (from `agent_type`) and that the project is
   `integrated`, then rewrites the command to run through `hooks/lib/with-token.sh` and allows
