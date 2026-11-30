@@ -167,9 +167,26 @@ for mode in integrated discreet; do
         has "$out" '- Release: nothing is published on the forge here' ;;
   esac
   out=$(escalation "$mode" "{$base, \"approval\": {\"release\": \"human\"}}")
-  check "$mode: release human, the line of the whole chain" has "$out" "$RELEASE_HUMAN"
-  check "$mode: release human, no line of the current text" lacks has "$out" "$RELEASE_CURRENT"
-  check "$mode: release human, no longer the human's act" lacks mentions "$out" "is the human's act"
+  if [ "$mode" = integrated ]; then
+    check "$mode: release human, the line of the whole chain" has "$out" "$RELEASE_HUMAN"
+    check "$mode: release human, no line of the current text" lacks has "$out" "$RELEASE_CURRENT"
+    check "$mode: release human, no longer the human's act" lacks mentions "$out" "is the human's act"
+  else
+    # Nothing is published on the forge here, and the hook accepts no release command: the line
+    # promises neither the annotated tag nor the GitHub release, whatever the key says.
+    check "$mode: release human, the current line, as nothing is published" has "$out" "$RELEASE_CURRENT"
+    check "$mode: release human, not the whole chain" lacks has "$out" "$RELEASE_HUMAN"
+    check "$mode: release human, the block says nothing is published here" \
+      has "$out" '- Release: nothing is published on the forge here'
+  fi
+  if [ "$mode" = discreet ]; then
+    for release in '"agent"' '"human"'; do
+      out=$(escalation "$mode" "{$base, \"approval\": {\"release\": $release}}")
+      check "$mode: release $release, no word of a tag" lacks mentions "$out" 'annotated tag'
+      check "$mode: release $release, no word of a GitHub release" lacks mentions "$out" 'GitHub release'
+      check "$mode: release $release, no word of the whole chain" lacks mentions "$out" 'the whole chain'
+    done
+  fi
   for approval in '{}' '{"release": "maybe"}' '{"release": ["agent"]}' '{"release": ["human"]}' \
                   '{"release": "agent\n"}' '{"release": "human\n"}' '{"release": null}'; do
     out=$(escalation "$mode" "{$base, \"approval\": $approval}")
