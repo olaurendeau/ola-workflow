@@ -103,6 +103,18 @@ ola_github_token_read() {
   printf '%s' "$token"
 }
 
+# ola_github_token_exact <kind> [owner] → the token kept in that one service, or 1: no
+# fallback, so that a command that reports on the keys can say which one is missing. Never an
+# empty one. With no owner, the service with no owner.
+ola_github_token_exact() {
+  local token
+  command -v security >/dev/null 2>&1 || return 1
+  token=$(security find-generic-password -s "$(ola_token_service "$1" "${2:-}")" \
+            -a "$OLA_TOKEN_ACCOUNT" -w 2>/dev/null) || return 1
+  [ -n "$token" ] || return 1
+  printf '%s' "$token"
+}
+
 # The line the SessionStart hook writes to CLAUDE_ENV_FILE, which Claude Code sources
 # before each Bash command, subagents included (measured on 2.1.302). It looks the token up
 # each time rather than writing it into the file, so the secret stays in the keychain.

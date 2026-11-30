@@ -1,11 +1,18 @@
 #!/usr/bin/env bash
 # ola-workflow-tokens — creates and checks the GitHub tokens the agents work with.
 #
-#   ola-workflow-tokens setup [kind…]   for each kind (default: all three), opens GitHub's
+#   ola-workflow-tokens setup [--owner <owner>] [kind…]
+#                                       for each kind (default: all three), opens GitHub's
 #                                       form already filled in, then stores what you paste
 #                                       in the macOS keychain
-#   ola-workflow-tokens status          which tokens exist, who they act as, when they expire
-#   ola-workflow-tokens url <kind>      the pre-filled creation URL, for another browser
+#   ola-workflow-tokens status [--owner <owner>]
+#                                       which tokens exist, who they act as, when they expire
+#   ola-workflow-tokens url [--owner <owner>] <kind>
+#                                       the pre-filled creation URL, for another browser
+#
+# A GitHub token has one resource owner, so there is one set per owner: the owner of the
+# project you are in (the second segment of its remote), or the one --owner names. Where a
+# project's owner has no token yet, the one kept from before (no owner) still serves.
 #
 # The kinds, and why there are three (hooks/lib/github-tokens.sh says it in full):
 #   base     every agent, every command: reads the code, writes PRs and issues, reads
@@ -31,7 +38,16 @@ SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 # Anything but gitlab is GitHub, as everywhere else: no profile at all, too.
 FORGE=$(ola_profile_get forge "$PWD" "" github 2>/dev/null) || FORGE=github
 
-usage() { sed -n '4,8p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
+# The GitHub owner the command works for, and what is known of the project it runs in:
+# OWNER (empty when unknown), OWNER_ARG (what --owner said, as typed), PROJECT (<owner>/<repo>
+# of this folder's remote, or empty). Both names are validated (hooks/lib/github-tokens.sh)
+# before they go into a service name or an address.
+OWNER=""
+OWNER_ARG=""
+HAVE_OWNER_ARG=""
+PROJECT=""
+
+usage() { sed -n '4,11p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2; }
 
 describe() {
   if [ "$FORGE" = gitlab ]; then
@@ -49,12 +65,42 @@ describe() {
   esac
 }
 
+# The owner of a GitHub command: the one --owner names, or the project's own. A command that
+# cannot go without one (setup, url) refuses, saying why, when there is none.
+github_owner() { # github_owner <1 when the command needs an owner>
+  local found
+  found=$(ola_github_owner_repo "$PWD") || found=""
+  PROJECT=${found/ //}
+  if [ -n "$HAVE_OWNER_ARG" ]; then
+    OWNER=$(printf '%s' "$OWNER_ARG" | tr '[:upper:]' '[:lower:]')
+    ola_github_owner_ok "$OWNER" || {
+      echo "ola-workflow-tokens: '$OWNER_ARG' is not a GitHub owner name." >&2; exit 2; }
+    # The project is named only beside its own owner's tokens.
+    [ "${PROJECT%%/*}" = "$OWNER" ] || PROJECT=""
+    return
+  fi
+  OWNER=${found%% *}
+  [ -n "$found" ] && return
+  OWNER="" PROJECT=""
+  [ "${1:-}" = 1 ] || return 0
+  if ola_profile_path "$PWD" >/dev/null 2>&1; then
+    echo "ola-workflow-tokens: no owner: this project's remote names no GitHub owner. Pass --owner <owner>." >&2
+  else
+    echo "ola-workflow-tokens: no owner: this folder has no ola-workflow profile. Run it in a project, or pass --owner <owner>." >&2
+  fi
+  exit 2
+}
+
 url_for() { # url_for <kind>
   if [ "$FORGE" = gitlab ]; then gitlab_target; gitlab_url "$1"; return; fi
-  local desc
+  local desc name
   desc=$(describe "$1" | sed 's/ /+/g; s/;/%3B/g; s/'"'"'/%27/g')
-  printf 'https://github.com/settings/personal-access-tokens/new?name=ola-workflow+%s&description=%s&expires_in=90&%s\n' \
-    "$1" "$desc" "$(ola_token_permissions "$1")"
+  # GitHub keeps 40 characters of a token's name: the owner is cut at its end to fit. Only the
+  # name is cut: the resource owner, and the service in the keychain, keep the whole owner.
+  name="ola-workflow+$1+"
+  name=$name${OWNER:0:$((40 - ${#name}))}
+  printf 'https://github.com/settings/personal-access-tokens/new?name=%s&description=%s&target_name=%s&expires_in=90&%s\n' \
+    "$name" "$desc" "$OWNER" "$(ola_token_permissions "$1")"
 }
 
 check_kind() {
@@ -72,6 +118,7 @@ need_keychain() {
 
 setup() {
   local kind kinds=("$@")
+  [ "$FORGE" = gitlab ] || github_owner 1
   need_keychain
   # The real `security` prompts on the terminal whatever this reads, so the variable only
   # lets a test with a fake `security` get past this check; it hands no one a way to paste.
@@ -82,40 +129,65 @@ setup() {
   [ "$FORGE" != gitlab ] || gitlab_target
   for kind in "${kinds[@]}"; do
     if [ "$FORGE" = gitlab ]; then gitlab_setup "$kind"; continue; fi
-    echo "== $kind — $(describe "$kind")"
+    echo "== $kind (owner: $OWNER) — $(describe "$kind")"
+    echo "   On the form, set 'Resource owner' to: $OWNER"
+    echo "   Then choose 'Only select repositories' and pick each project of $OWNER that has a profile."
     echo "   Permissions: $(ola_token_permissions "$kind" | tr '&' ' ')"
-    echo "   On the form, choose 'Only select repositories' and pick each project that has a profile."
     url=$(url_for "$kind")
     echo "   $url"
     command -v open >/dev/null 2>&1 && open "$url"
     echo "   Paste the token at the prompt (twice; nothing is echoed)."
-    security add-generic-password -U -a "$OLA_TOKEN_ACCOUNT" -s "$(ola_token_service "$kind")" \
-      -l "ola-workflow $kind GitHub token" -w || { echo "   not stored" >&2; exit 1; }
-    echo "   stored."
+    security add-generic-password -U -a "$OLA_TOKEN_ACCOUNT" -s "$(ola_token_service "$kind" "$OWNER")" \
+      -l "ola-workflow $kind GitHub token ($OWNER)" -w || { echo "   not stored" >&2; exit 1; }
+    echo "   stored as $(ola_token_service "$kind" "$OWNER")."
     echo
   done
   status
 }
 
+# github_line <label> <token> → what GitHub says of a token: who it acts as and when it
+# expires, or that it rejects it. 1 when it does.
+github_line() {
+  local login expiry
+  if login=$(GH_TOKEN=$2 gh api user --jq .login 2>/dev/null); then
+    expiry=$(GH_TOKEN=$2 gh api -i user 2>/dev/null |
+      sed -n 's/^[Gg]ithub-[Aa]uthentication-[Tt]oken-[Ee]xpiration: *//p' | tr -d '\r')
+    printf '%-7s ok, acts as %s, expires %s\n' "$1" "$login" "${expiry:-never}"
+  else
+    printf '%-7s present, but GitHub rejects it (expired or revoked?)\n' "$1"
+    return 1
+  fi
+}
+
+# The owner's keys, then the ones with no owner that exist. A key missing for the owner is
+# missing even where the old one would serve: the old one has its own line.
 status() {
-  local kind token login expiry rc=0
+  local kind token rc=0
+  [ "$FORGE" = gitlab ] || github_owner 0
   need_keychain
   if [ "$FORGE" = gitlab ]; then gitlab_status; return; fi
+  if [ -n "$OWNER" ]; then
+    if [ -n "$PROJECT" ]; then echo "Owner $OWNER (this project: $PROJECT)"; else echo "Owner $OWNER"; fi
+    for kind in $OLA_TOKEN_KINDS; do
+      if ! token=$(ola_github_token_exact "$kind" "$OWNER"); then
+        printf '%-7s missing — ola-workflow-tokens setup --owner %s %s\n' "$kind" "$OWNER" "$kind"
+        rc=1
+        continue
+      fi
+      github_line "$kind" "$token" || rc=1
+    done
+  fi
   for kind in $OLA_TOKEN_KINDS; do
-    if ! token=$(ola_token_read "$kind"); then
-      printf '%-7s missing — ola-workflow-tokens setup %s\n' "$kind" "$kind"
-      rc=1
-      continue
-    fi
-    if login=$(GH_TOKEN=$token gh api user --jq .login 2>/dev/null); then
-      expiry=$(GH_TOKEN=$token gh api -i user 2>/dev/null |
-        sed -n 's/^[Gg]ithub-[Aa]uthentication-[Tt]oken-[Ee]xpiration: *//p' | tr -d '\r')
-      printf '%-7s ok, acts as %s, expires %s\n' "$kind" "$login" "${expiry:-never}"
-    else
-      printf '%-7s present, but GitHub rejects it (expired or revoked?)\n' "$kind"
-      rc=1
-    fi
+    token=$(ola_github_token_exact "$kind") || continue
+    github_line "$kind (no owner)" "$token" || rc=1
   done
+  if [ -z "$OWNER" ]; then
+    if ola_profile_path "$PWD" >/dev/null 2>&1; then
+      echo "This project's remote names no GitHub owner. Pass --owner <owner> to check a token for an owner."
+    else
+      echo "Run it in a project, or pass --owner <owner>, to check a token for an owner."
+    fi
+  fi
   return "$rc"
 }
 
@@ -318,9 +390,27 @@ gitlab_status() {
   return "$rc"
 }
 
-case ${1:-} in
-  setup)  shift; setup "$@" ;;
-  status) status ;;
-  url)    [ $# -eq 2 ] || usage; check_kind "$2"; url_for "$2" ;;
+# --owner may stand anywhere among the arguments. It is for GitHub: a GitLab token is kept by
+# host and path, so it has no use there.
+args=()
+while [ $# -gt 0 ]; do
+  case $1 in
+    --owner)
+      [ $# -ge 2 ] || usage
+      OWNER_ARG=$2 HAVE_OWNER_ARG=1
+      shift 2 ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+[ -z "$HAVE_OWNER_ARG" ] || [ "$FORGE" != gitlab ] || usage
+cmd=${args[0]:-}
+[ ${#args[@]} -eq 0 ] || args=("${args[@]:1}")
+
+case $cmd in
+  setup)  setup ${args[@]+"${args[@]}"} ;;
+  status) [ ${#args[@]} -eq 0 ] || usage; status ;;
+  url)    [ ${#args[@]} -eq 1 ] || usage; check_kind "${args[0]}"
+          [ "$FORGE" = gitlab ] || github_owner 1
+          url_for "${args[0]}" ;;
   *)      usage ;;
 esac
