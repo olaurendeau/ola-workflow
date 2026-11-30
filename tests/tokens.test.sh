@@ -1172,7 +1172,8 @@ for n in 20 21 22 23; do
     NAME=$(name_of "$URL")
     head="ola-workflow $kind "
     if [ $((${#head} + n)) -le 40 ]; then ok=$([ "$NAME" = "$head$owner" ] && echo 0 || echo 1)
-    else ok=$(printf '%s' "$NAME" | grep -qE "^$head$(printf '%s' "$owner" | cut -c1-8)[a-z]*-[0-9a-f]{6}\$" && echo 0 || echo 1); fi
+    else cut=$(printf '%s' "$owner" | cut -c1-$((40 - ${#head} - 7)))
+      ok=$(printf '%s' "$NAME" | grep -qE "^$head$cut-[0-9a-f]{6}\$" && echo 0 || echo 1); fi
     check "tokens owner: the name for $kind and an owner of $n characters fits in 40 ($(printf '%s' "$NAME" | wc -c | tr -d ' '))" \
       "$([ "${#NAME}" -le 40 ] && [ "$ok" = 0 ] && printf '%s' "$URL" | grep -qF "&target_name=$owner&" && echo 0 || echo 1)"
   done
@@ -1187,6 +1188,10 @@ for kind in base merge review; do
   check "tokens owner: $kind, two owners of the same beginning keep two names of 40 characters at most" \
     "$([ "$N1" != "$N2" ] && [ "${#N1}" -le 40 ] && [ "${#N2}" -le 40 ] && [ "$URL2" = "$URL3" ] && printf '%s' "$URL1" | grep -qF '&target_name=incubateur-territoires&' && printf '%s' "$URL2" | grep -qF '&target_name=incubateur-territoires-dev&' && echo 0 || echo 1)"
 done
+# A cut that falls right after a dash does not leave two dashes in a row before the hash.
+URL=$(tokens "$NOWHERE" url merge --owner abcdefghijklm-opqrstuvwx)
+check "tokens owner: url merge for an owner cut right after a dash keeps a single dash before the hash" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow merge abcdefghijklm-808f84' ] && printf '%s' "$URL" | grep -qF '&target_name=abcdefghijklm-opqrstuvwx&' && echo 0 || echo 1)"
 URL=$(tokens "$NOWHERE" url review --owner incubateur-territoires)
 check "tokens owner: url review for incubateur-territoires is cut to 40 characters, with its hash, the resource owner whole" \
   "$([ "$(name_of "$URL")" = 'ola-workflow review incubateur-te-e8a8a8' ] && printf '%s' "$URL" | grep -qF '&target_name=incubateur-territoires&' && echo 0 || echo 1)"
