@@ -69,6 +69,22 @@ lineno() { # lineno <text> <line> → the number of the first line equal to it, 
   printf '%s\n' "$1" | awk -v want="$2" '$0 == want { print NR; found = 1; exit } END { if (!found) print 0 }'
 }
 
+# The Design section of the brief, whole, for the line that says who approves the design.
+design_section() { # design_section <mode> <profile json> → the Design section of the brief
+  local mode=$1 json=$2 repo=$INT file=$INT/.claude/workflow.json cached
+  cached=$WORK/cache/design_$(printf '%s %s' "$mode" "$json" | cksum | tr ' ' _)
+  if [ ! -f "$cached" ]; then
+    if [ "$mode" = discreet ]; then
+      repo=$DIS
+      file=$HOME/.claude/workflow-profiles/github.com/someone/discreet/profile.json
+    fi
+    printf '%s\n' "$json" >"$file"
+    "$ROOT/bin/ola-workflow-brief" "$repo" 2>&1 |
+      awk '/^## Design/ { on = 1 } on && /^## / && !/^## Design/ { on = 0 } on { print }' >"$cached"
+  fi
+  cat "$cached"
+}
+
 FIXED_1='- Loosening a check or a quality threshold.'
 FIXED_2='- Ruling that a security finding is a false positive.'
 FIXED_3='- Widening a token, or what a token may do.'
@@ -117,6 +133,27 @@ for mode in integrated discreet; do
   { [ "$first" -gt 0 ] && [ "$first" -lt "$last" ] && [ "$last" -lt "$block" ]; } &&
     ok "$mode: the fixed lines, then escalation_extra, then who approves ($order)" ||
     ko "$mode: the order is not fixed lines, escalation_extra, who approves ($order)"
+
+  # --- The Design section: who approves the design ----------------------------------------
+  APPROVAL_HUMAN='Approval:         the human, after the design-reviewer: the coordinator stops until they say yes'
+  APPROVAL_AGENT='Approval:         the design-reviewer'
+  out=$(design_section "$mode" "{$base}")
+  check "$mode: without approval, the Design section is there" has "$out" '## Design — visual work'
+  check "$mode: without approval, no Approval line in Design" lacks mentions "$out" 'Approval:'
+  out=$(design_section "$mode" "{$base, \"approval\": {\"design\": \"human\"}}")
+  check "$mode: design human, the Approval line of the human" has "$out" "$APPROVAL_HUMAN"
+  check "$mode: design human, not the design-reviewer alone" lacks has "$out" "$APPROVAL_AGENT"
+  check "$mode: design human, the Approval line ends the section, aligned with the labels" \
+    mentions "$(printf '%s\n' "$out" | tail -n 1)" 'Approval:         the human'
+  for approval in '{"design": "agent"}' '{}' '{"merge": "human"}'; do
+    out=$(design_section "$mode" "{$base, \"approval\": $approval}")
+    check "$mode: design $approval, the Approval line of the design-reviewer" has "$out" "$APPROVAL_AGENT"
+    check "$mode: design $approval, not the human" lacks mentions "$out" 'the coordinator stops'
+  done
+  for bad in '"maybe"' '["agent"]' 'null'; do
+    out=$(design_section "$mode" "{$base, \"approval\": {\"design\": $bad}}")
+    check "$mode: design $bad is read as human, in the Design section too" has "$out" "$APPROVAL_HUMAN"
+  done
 
   # --- Release ----------------------------------------------------------------------------
   out=$(escalation "$mode" "{$base, \"approval\": {\"release\": \"agent\"}}")
@@ -305,6 +342,50 @@ check "merging: human_when without patterns, no command for a key that is absent
 for merge in '"human"' '"agent"'; do
   out=$(merging discreet "{\"mode\": \"discreet\", \"approval\": {\"merge\": $merge}}")
   check "merging: discreet, $merge, nobody merges" has "$out" '- Merging. Nobody merges, the coordinator included.'
+done
+
+# --- What stops you carries the release form where the hook elevates it, and only there ------
+stops() { # stops <mode> <profile json> → the What stops you section of the brief
+  local mode=$1 json=$2 repo=$INT file=$INT/.claude/workflow.json cached
+  cached=$WORK/cache/stops-$(printf '%s %s' "$mode" "$json" | cksum | tr ' ' _)
+  if [ ! -f "$cached" ]; then
+    if [ "$mode" = discreet ]; then
+      repo=$DIS
+      file=$HOME/.claude/workflow-profiles/github.com/someone/discreet/profile.json
+    fi
+    printf '%s\n' "$json" >"$file"
+    "$ROOT/bin/ola-workflow-brief" "$repo" 2>&1 |
+      awk '/^## What stops you/ { on = 1 } on && /^## / && !/^## What stops you/ { on = 0 } on { print }' >"$cached"
+  fi
+  cat "$cached"
+}
+RELEASE_FORM="    coordinator  gh release create <tag> --verify-tag --notes-from-tag --title '<title>'"
+base_text=$(stops integrated '{"mode": "integrated"}')
+check "what stops you: the section is read" mentions "$base_text" 'GitHub refuses **two** operations'
+for release in '"agent"' '"human"'; do
+  out=$(stops integrated "{\"mode\": \"integrated\", \"approval\": {\"release\": $release}}")
+  check "what stops you: release $release, the form of the release" has "$out" "$RELEASE_FORM"
+  check "what stops you: release $release, three commands" mentions "$out" 'Three commands, in one exact'
+  check "what stops you: release $release, not two commands" lacks mentions "$out" 'Two commands'
+  check "what stops you: release $release, tagging and releasing are the coordinator's" \
+    mentions "$out" 'Tagging a release and publishing it on GitHub are'
+  check "what stops you: release $release, the merge form stays" \
+    has "$out" '    coordinator  gh pr merge <N> --squash --match-head-commit <SHA>'
+done
+for approval in '' ', "approval": {}' ', "approval": {"release": null}' ', "approval": {"release": "maybe"}' \
+                ', "approval": {"release": ["agent"]}' ', "approval": {"design": "agent", "merge": "agent"}' \
+                ', "approval": "agent"'; do
+  out=$(stops integrated "{\"mode\": \"integrated\"$approval}")
+  check "what stops you: approval${approval:- absent}, no form of the release" lacks mentions "$out" 'gh release create'
+  check "what stops you: approval${approval:- absent}, two commands" mentions "$out" 'Two commands, in one exact'
+  [ "$out" = "$base_text" ] && ok "what stops you: approval${approval:- absent}, as without the key" ||
+    ko "what stops you: approval${approval:- absent} differs from the text without the key"
+done
+for release in '"agent"' '"human"'; do
+  out=$(stops discreet "{\"mode\": \"discreet\", \"approval\": {\"release\": $release}}")
+  check "what stops you: discreet, release $release, no form of the release" lacks mentions "$out" 'gh release create'
+  out=$(stops integrated "{\"mode\": \"integrated\", \"github_tokens\": \"off\", \"approval\": {\"release\": $release}}")
+  check "what stops you: tokens off, release $release, no form of the release" lacks mentions "$out" 'gh release create'
 done
 
 if [ "$failures" -gt 0 ]; then
