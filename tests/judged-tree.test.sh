@@ -155,8 +155,9 @@ case $val in
   *"validate --strict \"$S\""*"validate --strict \"$S/.claude-plugin/plugin.json\""*) ok "space: validate quotes both manifests" ;;
   *) ko "space: validate does not quote both manifests: $val" ;;
 esac
-# And really run, not only printed: a tests/run.sh that records its own arguments.
-printf '#!/bin/sh\necho "ran in $(pwd)"\n' >"$S/tests/run.sh"
+# And really run, not only printed: a tests/run.sh that says where it ran.
+# shellcheck disable=SC2016 # the script written must expand it, not this one
+printf '%s\n' '#!/bin/sh' 'echo "ran in $(pwd)"' >"$S/tests/run.sh"
 chmod +x "$S/tests/run.sh"
 out=$(cd "$A" && mk -C "$S" test 2>&1); rc=$?
 case $out in
