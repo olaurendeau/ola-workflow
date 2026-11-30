@@ -39,8 +39,16 @@ if [ -z "${CLAUDE_ENV_FILE:-}" ]; then
   fi
   exit 0
 fi
-# The GH_TOKEN line is the same in every project, whatever the forge.
-ola_token_env_line >>"$CLAUDE_ENV_FILE"
+# The GH_TOKEN line names the owner of a GitHub project, so that each project gets the token
+# of its own owner (then the one with no owner, kept from before). A GitLab project, or a
+# remote that names no owner, gets the line without one.
+owner=""
+if [ "$forge" != gitlab ]; then
+  read -r owner _ <<EOF_OWNER || owner=""
+$(ola_github_owner_repo "$cwd" 2>/dev/null)
+EOF_OWNER
+fi
+ola_token_env_line "$owner" >>"$CLAUDE_ENV_FILE"
 
 if [ "$forge" = gitlab ]; then
   id=$(ola_gitlab_id "$cwd") || id=""
@@ -61,7 +69,11 @@ if [ "$forge" = gitlab ]; then
   exit 0
 fi
 
-if ! ola_token_read base >/dev/null; then
-  echo "ola-workflow: there is no base GitHub token in the keychain, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup"
+if ! ola_github_token_which base "$owner" >/dev/null; then
+  if [ -n "$owner" ]; then
+    echo "ola-workflow: there is no base GitHub token in the keychain for $owner, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup --owner $owner"
+  else
+    echo "ola-workflow: there is no base GitHub token in the keychain, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup"
+  fi
 fi
 exit 0

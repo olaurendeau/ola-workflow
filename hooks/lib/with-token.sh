@@ -10,6 +10,10 @@
 # that names the wrong cause. A forge it does not know stops it the same way: nothing runs,
 # and nothing is exported.
 #
+# On github the token is the one of the owner of the project the command runs in (the
+# owner's key first, then the one with no owner, hooks/lib/github-tokens.sh); with no owner
+# readable, the one with no owner alone.
+#
 # On gitlab the token is read for the host of the project the command runs in, going up from
 # the project to the host (hooks/lib/gitlab-tokens.sh), and GITLAB_HOST is set to that host
 # in the same breath: the human's token goes to the host it was read for, and nowhere else.
@@ -23,10 +27,21 @@ shift 2
 
 case $forge in
   github)
+    # shellcheck source=hooks/lib/profile.sh
+    . "$SELF_DIR/profile.sh"
     # shellcheck source=hooks/lib/github-tokens.sh
     . "$SELF_DIR/github-tokens.sh"
-    if ! token=$(ola_token_read "$kind"); then
-      echo "ola-workflow: there is no '$kind' token in the keychain, so this command was not run. The human runs: ola-workflow-tokens setup $kind" >&2
+    # The owner of the project the command runs in; none when the remote names none.
+    owner=""
+    read -r owner _ <<EOF_OWNER || owner=""
+$(ola_github_owner_repo "$PWD" 2>/dev/null)
+EOF_OWNER
+    if ! token=$(ola_github_token_read "$kind" "$owner"); then
+      if [ -n "$owner" ]; then
+        echo "ola-workflow: there is no '$kind' token in the keychain for $owner, so this command was not run. The human runs: ola-workflow-tokens setup --owner $owner $kind" >&2
+      else
+        echo "ola-workflow: there is no '$kind' token in the keychain, so this command was not run. The human runs: ola-workflow-tokens setup $kind" >&2
+      fi
       exit 3
     fi
     GH_TOKEN=$token exec "$@" ;;
