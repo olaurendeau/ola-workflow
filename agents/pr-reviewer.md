@@ -141,7 +141,10 @@ nothing you do disturbs the author. Never push, never merge, never edit.
 8. **Publish.** In integrated mode: the review as a comment, in the form of *The comment*
    below, then the review status from the
    brief on the SHA you reviewed — successful only with zero blocking findings **and** no
-   required check already failed on that SHA. The status judges the code:
+   required check already failed on that SHA. Send the status alone in its own Bash call,
+   exactly as the brief writes it: no `--jq`, `-q`, pipe, `&&` or redirection, nothing
+   appended. With the role tokens on, a 403 on it means the form was altered: report the
+   line you sent, byte for byte. The status judges the code:
    - **Checks still running**: publish anyway, and set the status on your judgement of the
      code alone. The merge gate still requires the checks green on its own; the report
      below tells the coordinator to read them again before merging.

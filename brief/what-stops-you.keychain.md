@@ -20,6 +20,10 @@ SHA is the full 40 characters:
 
 - A 403 on one of these means you are not the role that owns it, or the form is not exactly
   this one. Report it; do not look for another way or another token.
+- Send each in its own Bash call, exactly as written: no `--jq`, no `-q`, no pipe, no `&&`,
+  no redirection, nothing appended or chained. One added word is a different form, so it
+  runs with the base token and gets a 403. When one is refused, the report quotes the line
+  you sent, byte for byte, never "the exact form".
 - A 401 on every gh call means the human has not created the tokens yet. Say so: they run
   `ola-workflow-tokens setup`.
 - `gh pr checks`, and anything else that reads check runs, fails with "Resource not

@@ -1209,6 +1209,21 @@ case $prr in
   *'Never read a whole file that way'*) ok "pr-reviewer: does not read whole files at the SHA" ;;
   *) ko "pr-reviewer: may read whole files with git show, thousands of calls on a large request" ;;
 esac
+# The status is elevated only in its one exact form (hooks/elevate.sh stays narrow on
+# purpose): a `--jq '.state'` added by the reviewer sent it out with the base token, a 403
+# reported as "the exact form" (#276). The sentence that forbids the addition must stay in
+# what the reviewer reads, the agent and the brief both.
+case $prr in
+  *'alone in its own Bash call'*'no `--jq`, `-q`, pipe, `&&` or redirection'*'a 403 on it means the form was altered'*'the line you sent, byte for byte'*)
+    ok "pr-reviewer: sends the status alone, nothing appended, and quotes the refused line" ;;
+  *) ko "pr-reviewer: does not forbid an added --jq on the status, nor ask the refused line byte for byte" ;;
+esac
+wsy=$(tr '\n' ' ' < "$ROOT/brief/what-stops-you.keychain.md" | tr -s ' ')
+case $wsy in
+  *'in its own Bash call, exactly as written: no `--jq`, no `-q`, no pipe, no `&&`, no redirection'*'the report quotes the line you sent, byte for byte'*)
+    ok "brief: the elevated forms are sent alone, with no --jq, and a refusal quotes the line sent" ;;
+  *) ko "brief: does not say that an added --jq or pipe breaks the elevated form" ;;
+esac
 # The meaning of the status: it judges the code and the checks already failed, not the
 # checks green. Requiring them green is what made the reviewer wait for them.
 case $prr in

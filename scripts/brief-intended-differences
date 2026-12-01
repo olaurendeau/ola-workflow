@@ -17,3 +17,14 @@ C11 #258: What stops you opens with the missing base token of the owner (acme)
 C12 #258: What stops you opens with the missing base token of the owner (acme)
 C15 #258: What stops you opens with the missing base token of the owner (acme)
 C16 #258: What stops you opens with the missing base token of the owner (acme)
+#
+# #276: the keychain "What stops you" adds a bullet saying the elevated forms are sent alone, with
+# no --jq, no pipe, nothing appended. The cases below are the ones whose tokens are on.
+C01 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C02 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C03 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C09 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C11 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C12 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C15 #276: What stops you tells the elevated forms are sent alone, nothing appended
+C16 #276: What stops you tells the elevated forms are sent alone, nothing appended
