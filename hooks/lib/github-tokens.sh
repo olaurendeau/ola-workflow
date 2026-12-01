@@ -138,3 +138,52 @@ ola_token_env_line() {
   fi
   printf '[ -n "$GH_TOKEN" ] || export GH_TOKEN=ola-workflow-has-no-base-token\n'
 }
+
+# ola_github_write_probe <token> <owner> <repo> → `can`, `cannot` or `unknown` on stdout, in
+# 3 seconds at most, and always status 0: a probe never blocks a session.
+#
+# One call, in the exact form of docs/decisions/0019-github-write-probe-measured.md, whose
+# Evidence is where its absence of effect is proved (a 422 before anything is created, the
+# repository the same before and after): `gh api --hostname github.com -i -X POST
+# repos/<owner>/<repo>/pulls --input -`, with the body `{}`. Nothing else is added to it, and
+# the code of the status line is read as that entry's table says: 422 `can`, 403 `cannot`,
+# anything else `unknown` (404 included, no status line, 401, 5xx).
+#
+# The token goes to gh in its environment, never in an argument. gh runs from `/`, with no
+# prompt and no notice of an update, and with the debug variables unset (they would print the
+# token). Its output goes to a file in a directory made here, and of it only the status line
+# is read: no text of GitHub's goes anywhere. The path is built from an owner and a repository
+# that are checked again here. macOS has no timeout(1): gh runs in a process group of its own,
+# killed when the time is up, as bin/ola-workflow-capture stops its browser.
+ola_github_write_probe() {
+  local token=${1:-} owner=${2:-} repo=${3:-} dir proto="" code=""
+  ola_github_owner_ok "$owner" || { echo unknown; return 0; }
+  case $repo in ''|.|..|*[!A-Za-z0-9._-]*) echo unknown; return 0 ;; esac
+  [ -n "$token" ] || { echo unknown; return 0; }
+  command -v gh >/dev/null 2>&1 || { echo unknown; return 0; }
+  dir=$(mktemp -d "${TMPDIR:-/tmp}/ola-probe.XXXXXX" 2>/dev/null) || { echo unknown; return 0; }
+  case $dir in */ola-probe.??????) [ -d "$dir" ] || { echo unknown; return 0; } ;; *) echo unknown; return 0 ;; esac
+  (
+    set -m
+    ( cd / || exit 1
+      printf '%s' '{}' | env -u GH_DEBUG -u DEBUG GH_TOKEN="$token" GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 \
+        gh api --hostname github.com -i -X POST "repos/$owner/$repo/pulls" --input - >"$dir/out" 2>/dev/null
+    ) >/dev/null 2>&1 </dev/null &
+    pid=$!
+    set +m
+    stop() { kill -TERM -- "-$pid" 2>/dev/null; sleep 0.2; kill -KILL -- "-$pid" 2>/dev/null; }
+    trap 'stop; exit 143' INT TERM
+    ticks=30
+    while kill -0 "$pid" 2>/dev/null && [ "$ticks" -gt 0 ]; do sleep 0.1; ticks=$((ticks - 1)); done
+    if kill -0 "$pid" 2>/dev/null; then stop; wait "$pid" 2>/dev/null; rm -f "$dir/out"; fi
+  ) >/dev/null 2>&1
+  IFS=' ' read -r proto code _ 2>/dev/null <"$dir/out"
+  rm -rf "${dir:?}"
+  case $proto in HTTP/*) ;; *) code="" ;; esac
+  case $code in
+    422) echo can ;;
+    403) echo cannot ;;
+    *) echo unknown ;;
+  esac
+  return 0
+}

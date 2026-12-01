@@ -42,9 +42,9 @@ fi
 # The GH_TOKEN line names the owner of a GitHub project, so that each project gets the token
 # of its own owner (then the one with no owner, kept from before). A GitLab project, or a
 # remote that names no owner, gets the line without one.
-owner=""
+owner="" repo=""
 if [ "$forge" != gitlab ]; then
-  read -r owner _ <<EOF_OWNER || owner=""
+  read -r owner repo <<EOF_OWNER || { owner=""; repo=""; }
 $(ola_github_owner_repo "$cwd" 2>/dev/null)
 EOF_OWNER
 fi
@@ -69,11 +69,27 @@ if [ "$forge" = gitlab ]; then
   exit 0
 fi
 
-if ! ola_github_token_which base "$owner" >/dev/null; then
+if ! service=$(ola_github_token_which base "$owner"); then
   if [ -n "$owner" ]; then
     echo "ola-workflow: there is no base GitHub token in the keychain for $owner, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup --owner $owner"
   else
     echo "ola-workflow: there is no base GitHub token in the keychain, so every gh call of this session will fail with a 401. Tell the human to run: ola-workflow-tokens setup"
+  fi
+  exit 0
+fi
+
+# One call with no effect (docs/decisions/0019-github-write-probe-measured.md), in both modes:
+# the original bug shows only at the first 403, in the middle of the work, and one call at the
+# start says it before. Only with an owner and a repository to name, a token to send and a gh
+# to send it with; `can` and `unknown` (offline, a timeout, a 401, a 5xx, a 404) say nothing.
+if [ -n "$owner" ] && [ -n "$repo" ] && command -v gh >/dev/null 2>&1; then
+  token=$(ola_github_token_read base "$owner") || token=""
+  if [ "$(ola_github_write_probe "$token" "$owner" "$repo")" = cannot ]; then
+    if [ "$service" = "$(ola_token_service base)" ]; then
+      echo "ola-workflow: the base GitHub token of this session (ola-workflow-base, no owner) cannot write to $owner/$repo, so every gh write of this session will fail with a 403. Tell the human to run: ola-workflow-tokens setup --owner $owner"
+    else
+      echo "ola-workflow: the base GitHub token for $owner cannot write to $owner/$repo (the organisation may not have approved it yet), so every gh write of this session will fail with a 403. Tell the human to run: ola-workflow-tokens status"
+    fi
   fi
 fi
 exit 0
