@@ -1562,6 +1562,22 @@ check "probe: the argv is exactly that of decision 0019 (M06, candidate 3), the 
 check "probe: the body on the standard input is exactly {} (decision 0019)" "$(is "$(cat "$PROBE_LOG/stdin")" '{}')"
 check "probe: the token is in gh's environment, never in its argv, and no field is added" \
   "$([ "$(cut -d'|' -f1 <"$PROBE_LOG/env")" = probe-org-token ] && ! grep -q probe-org-token "$PROBE_LOG/argv" && ! grep -qE '^-[fF]$|^--(raw-)?field$' "$PROBE_LOG/argv" && echo 0 || echo 1)"
+# A process that is exec'd with the token among its arguments is written down by exec logging
+# (eslogger, an EDR, ps), whatever gh then does with it. A recording `env` first on the PATH
+# stands for any such program: it writes down every argument it is given, then does its job.
+ENVREC_BIN=$WORK/envrec-bin
+mkdir -p "$ENVREC_BIN"
+cat >"$ENVREC_BIN/env" <<'EOF_ENV'
+#!/bin/bash
+printf '%s\n' "$@" >>"$PROBE_LOG/env-argv"
+exec /usr/bin/env "$@"
+EOF_ENV
+chmod +x "$ENVREC_BIN/env"
+rm -f "$PROBE_LOG/env-argv"
+probe_session "$ORG" "$ENVREC_BIN:$PROBE_BIN:$PATH" >/dev/null
+check "probe: the token is in the argument of no program the probe runs (a recording env first on the PATH sees none)" \
+  "$([ "$(cut -d'|' -f1 <"$PROBE_LOG/env")" = probe-org-token ] && ! grep -q probe-org-token "$PROBE_LOG"/env-argv 2>/dev/null && echo 0 || echo 1)"
+probe_session "$ORG" >/dev/null
 check "probe: gh has no prompt and no notice of an update" "$(is "$(cut -d'|' -f2-3 <"$PROBE_LOG/env")" '1|1')"
 check "probe: gh runs outside the project: its folder is / and not the project" \
   "$([ "$(cat "$PROBE_LOG/pwd")" = / ] && [ "$(cat "$PROBE_LOG/pwd")" != "$ORG" ] && echo 0 || echo 1)"
@@ -1580,9 +1596,13 @@ check "probe: the line of GH_TOKEN is the one without a probe, byte for byte" \
 export FAKE_GH=403
 for bad in 'a/b' '..' 'a b' '' 'o?x=1'; do
   rm -f "$PROBE_LOG/calls"
-  got=$(ola_github_write_probe tok incubateur-territoires "$bad"; ola_github_write_probe tok "$bad" foo)
-  check "probe: the repository or owner '$bad' reaches no call and answers unknown" \
-    "$([ "$got" = "$(printf 'unknown\nunknown')" ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"
+  got=$(PATH=$PROBE_BIN:$PATH ola_github_write_probe tok incubateur-territoires "$bad")
+  check "probe: the repository '$bad' reaches no call and answers unknown" \
+    "$([ "$got" = unknown ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"
+  rm -f "$PROBE_LOG/calls"
+  got=$(PATH=$PROBE_BIN:$PATH ola_github_write_probe tok "$bad" foo)
+  check "probe: the owner '$bad' reaches no call and answers unknown" \
+    "$([ "$got" = unknown ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"
 done
 got=$(PATH=$PROBE_BIN:$PATH ola_github_write_probe "" incubateur-territoires foo)
 check "probe: no token reaches no call and answers unknown" "$([ "$got" = unknown ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"

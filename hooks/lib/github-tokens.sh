@@ -151,7 +151,8 @@ ola_token_env_line() {
 #
 # The token goes to gh in its environment, never in an argument. gh runs from `/`, with no
 # prompt and no notice of an update, and with the debug variables unset (they would print the
-# token). Its output goes to a file in a directory made here, and of it only the status line
+# token); the variables are set in front of gh itself, not by `env`, whose arguments an exec log
+# would write down. Its output goes to a file in a directory made here, and of it only the status line
 # is read: no text of GitHub's goes anywhere. The path is built from an owner and a repository
 # that are checked again here. macOS has no timeout(1): gh runs in a process group of its own,
 # killed when the time is up, as bin/ola-workflow-capture stops its browser.
@@ -166,7 +167,8 @@ ola_github_write_probe() {
   (
     set -m
     ( cd / || exit 1
-      printf '%s' '{}' | env -u GH_DEBUG -u DEBUG GH_TOKEN="$token" GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 \
+      unset GH_DEBUG DEBUG
+      printf '%s' '{}' | GH_TOKEN="$token" GH_PROMPT_DISABLED=1 GH_NO_UPDATE_NOTIFIER=1 \
         gh api --hostname github.com -i -X POST "repos/$owner/$repo/pulls" --input - >"$dir/out" 2>/dev/null
     ) >/dev/null 2>&1 </dev/null &
     pid=$!
