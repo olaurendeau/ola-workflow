@@ -1251,8 +1251,9 @@ forget_all
 OWNER_ORG_URL='https://github.com/settings/personal-access-tokens/new?name=ola-workflow+base+incubateur-territoires&description=every+agent%3B+cannot+merge+or+write+a+status&target_name=incubateur-territoires&expires_in=90&metadata=read&contents=read&pull_requests=write&issues=write&statuses=read&actions=read'
 
 # GitHub limits the name of a token to 40 characters. The one pre-filled is
-# `ola-workflow <kind> <owner>`; the owner is cut so that it fits, from its end, and the
-# service in the keychain, which does not depend on the name, keeps the whole owner.
+# `ola-workflow <kind> <owner>`; an owner that does not fit is cut, and ends with a hash of the
+# whole owner, so that two owners with the same beginning keep two names. The service in the
+# keychain, which does not depend on the name, keeps the whole owner.
 name_of() { # name_of <url> → the pre-filled name, spaces restored
   printf '%s' "$1" | sed -n 's/.*[?&]name=\([^&]*\).*/\1/p' | tr '+' ' '
 }
@@ -1261,25 +1262,38 @@ for n in 20 21 22 23; do
   for kind in base merge review; do
     URL=$(tokens "$NOWHERE" url "$kind" --owner "$owner")
     NAME=$(name_of "$URL")
-    want="ola-workflow $kind $owner"
-    want=${want:0:40}
-    check "tokens owner: the name for $kind and an owner of $n characters fits in 40, cut at its end ($(printf '%s' "$NAME" | wc -c | tr -d ' '))" \
-      "$([ "${#NAME}" -le 40 ] && [ "$NAME" = "$want" ] && printf '%s' "$URL" | grep -qF "&target_name=$owner&" && echo 0 || echo 1)"
+    head="ola-workflow $kind "
+    if [ $((${#head} + n)) -le 40 ]; then ok=$([ "$NAME" = "$head$owner" ] && echo 0 || echo 1)
+    else cut=$(printf '%s' "$owner" | cut -c1-$((40 - ${#head} - 7)))
+      ok=$(printf '%s' "$NAME" | grep -qE "^$head$cut-[0-9a-f]{6}\$" && echo 0 || echo 1); fi
+    check "tokens owner: the name for $kind and an owner of $n characters fits in 40 ($(printf '%s' "$NAME" | wc -c | tr -d ' '))" \
+      "$([ "${#NAME}" -le 40 ] && [ "$ok" = 0 ] && printf '%s' "$URL" | grep -qF "&target_name=$owner&" && echo 0 || echo 1)"
   done
 done
+# Two owners with the same beginning: two names, each of at most 40 characters, the resource
+# owner whole, the name the same each time.
+for kind in base merge review; do
+  URL1=$(tokens "$NOWHERE" url "$kind" --owner incubateur-territoires)
+  URL2=$(tokens "$NOWHERE" url "$kind" --owner incubateur-territoires-dev)
+  URL3=$(tokens "$NOWHERE" url "$kind" --owner incubateur-territoires-dev)
+  N1=$(name_of "$URL1"); N2=$(name_of "$URL2")
+  check "tokens owner: $kind, two owners of the same beginning keep two names of 40 characters at most" \
+    "$([ "$N1" != "$N2" ] && [ "${#N1}" -le 40 ] && [ "${#N2}" -le 40 ] && [ "$URL2" = "$URL3" ] && printf '%s' "$URL1" | grep -qF '&target_name=incubateur-territoires&' && printf '%s' "$URL2" | grep -qF '&target_name=incubateur-territoires-dev&' && echo 0 || echo 1)"
+done
+# A cut that falls right after a dash does not leave two dashes in a row before the hash.
+URL=$(tokens "$NOWHERE" url merge --owner abcdefghijklm-opqrstuvwx)
+check "tokens owner: url merge for an owner cut right after a dash keeps a single dash before the hash" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow merge abcdefghijklm-808f84' ] && printf '%s' "$URL" | grep -qF '&target_name=abcdefghijklm-opqrstuvwx&' && echo 0 || echo 1)"
 URL=$(tokens "$NOWHERE" url review --owner incubateur-territoires)
-check "tokens owner: url review for incubateur-territoires is cut to 40 characters, the resource owner whole" \
-  "$([ "$(name_of "$URL")" = 'ola-workflow review incubateur-territoir' ] && printf '%s' "$URL" | grep -qF '&target_name=incubateur-territoires&' && echo 0 || echo 1)"
-URL=$(tokens "$NOWHERE" url merge --owner incubateur-territoires)
-check "tokens owner: url merge for incubateur-territoires is cut to 40 characters" \
-  "$([ "$(name_of "$URL")" = 'ola-workflow merge incubateur-territoire' ] && echo 0 || echo 1)"
+check "tokens owner: url review for incubateur-territoires is cut to 40 characters, with its hash, the resource owner whole" \
+  "$([ "$(name_of "$URL")" = 'ola-workflow review incubateur-te-e8a8a8' ] && printf '%s' "$URL" | grep -qF '&target_name=incubateur-territoires&' && echo 0 || echo 1)"
 URL=$(tokens "$NOWHERE" url base --owner incubateur-territoires)
 check "tokens owner: url base for incubateur-territoires fits whole in 40 characters" \
   "$([ "$(name_of "$URL")" = 'ola-workflow base incubateur-territoires' ] && echo 0 || echo 1)"
 fresh
 OUT=$(printf 'gh-x\n' | tokens "$NOWHERE" setup review --owner incubateur-territoires)
 check "tokens owner: setup review for a 22-character owner opens the cut name and stores under the whole owner" \
-  "$([ "$(name_of "$(cat "$WORK/opened")")" = 'ola-workflow review incubateur-territoir' ] && [ "$(cat "$KEYCHAIN/ola-workflow-review-incubateur-territoires" 2>/dev/null)" = gh-x ] && printf '%s\n' "$OUT" | grep -qx '   stored as ola-workflow-review-incubateur-territoires.' && echo 0 || echo 1)"
+  "$([ "$(name_of "$(cat "$WORK/opened")")" = 'ola-workflow review incubateur-te-e8a8a8' ] && [ "$(cat "$KEYCHAIN/ola-workflow-review-incubateur-territoires" 2>/dev/null)" = gh-x ] && printf '%s\n' "$OUT" | grep -qx '   stored as ola-workflow-review-incubateur-territoires.' && echo 0 || echo 1)"
 
 # H1: the four lines, in order, the address, the service.
 fresh

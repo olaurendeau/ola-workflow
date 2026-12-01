@@ -95,10 +95,21 @@ url_for() { # url_for <kind>
   if [ "$FORGE" = gitlab ]; then gitlab_target; gitlab_url "$1"; return; fi
   local desc name
   desc=$(describe "$1" | sed 's/ /+/g; s/;/%3B/g; s/'"'"'/%27/g')
-  # GitHub keeps 40 characters of a token's name: the owner is cut at its end to fit. Only the
-  # name is cut: the resource owner, and the service in the keychain, keep the whole owner.
+  # GitHub keeps 40 characters of a token's name. An owner that does not fit is cut and ends
+  # with 6 hex digits of a checksum of the whole owner, so that two owners with the same
+  # beginning keep two names in GitHub's list: the human renews or revokes the right one. The
+  # same owner always gives the same name. Only the name is cut: the resource owner, and the
+  # service in the keychain, keep the whole owner.
   name="ola-workflow+$1+"
-  name=$name${OWNER:0:$((40 - ${#name}))}
+  local room=$((40 - ${#name})) sum head
+  if [ "${#OWNER}" -gt "$room" ]; then
+    sum=$(printf '%s' "$OWNER" | cksum)
+    sum=$(printf '%08x' "${sum%% *}")
+    head=${OWNER:0:$((room - 7))}
+    name=$name${head%-}-${sum:0:6}
+  else
+    name=$name$OWNER
+  fi
   printf 'https://github.com/settings/personal-access-tokens/new?name=%s&description=%s&target_name=%s&expires_in=90&%s\n' \
     "$name" "$desc" "$OWNER" "$(ola_token_permissions "$1")"
 }
