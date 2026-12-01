@@ -1214,15 +1214,27 @@ esac
 # reported as "the exact form" (#276). The sentence that forbids the addition must stay in
 # what the reviewer reads, the agent and the brief both.
 case $prr in
-  *'alone in its own Bash call'*'no `--jq`, `-q`, pipe, `&&` or redirection'*'a 403 on it means the form was altered'*'the line you sent, byte for byte'*)
+  *'alone in its own Bash call'*'no `--jq`, `-q`, pipe, `&&` or redirection'*'With the role tokens on, a 403 on it means the form was altered'*'the line you sent, byte for byte'*)
     ok "pr-reviewer: sends the status alone, nothing appended, and quotes the refused line" ;;
   *) ko "pr-reviewer: does not forbid an added --jq on the status, nor ask the refused line byte for byte" ;;
+esac
+# The description sits in single quotes in the elevated form (hooks/elevate.sh accepts anything
+# but a `'` there): a French apostrophe closed the quotes, the line was not elevated, a 403 (#281).
+case $prr in
+  *'The description holds no apostrophe'*'`aucun point bloquant`'*)
+    ok "pr-reviewer: says the status description holds no apostrophe, with a French example without one" ;;
+  *) ko "pr-reviewer: does not warn that an apostrophe in the description breaks the status command" ;;
 esac
 wsy=$(tr '\n' ' ' < "$ROOT/brief/what-stops-you.keychain.md" | tr -s ' ')
 case $wsy in
   *'in its own Bash call, exactly as written: no `--jq`, no `-q`, no pipe, no `&&`, no redirection'*'the report quotes the line you sent, byte for byte'*)
     ok "brief: the elevated forms are sent alone, with no --jq, and a refusal quotes the line sent" ;;
   *) ko "brief: does not say that an added --jq or pipe breaks the elevated form" ;;
+esac
+case $wsy in
+  *'The `description` of the status holds no apostrophe'*'`aucun point bloquant`'*)
+    ok "brief: the status description holds no apostrophe, with a French example without one" ;;
+  *) ko "brief: does not warn that an apostrophe in the description breaks the status command" ;;
 esac
 # The meaning of the status: it judges the code and the checks already failed, not the
 # checks green. Requiring them green is what made the reviewer wait for them.
