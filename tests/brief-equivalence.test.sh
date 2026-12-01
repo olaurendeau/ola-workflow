@@ -28,7 +28,9 @@ R=$WORK/repo
 mkdir -p "$R/scripts" "$R/bin" "$R/hooks" "$R/schema"
 cp "$ROOT/scripts/brief-equivalence.sh" "$ROOT/scripts/scratch.sh" "$R/scripts/"
 # A brief that renders 25 lines, refuses the two cases that have to refuse, and adds a line
-# to the case named in bin/tweak when that file exists: a change to one case, on demand.
+# to the case named in bin/tweak when that file exists: a change to one case, on demand. Like
+# the real brief since #272, it reads the keychain: the line only shows when `security` finds
+# no token, so a host whose keychain holds one hides the change, unless the matrix hides the host.
 cat >"$R/bin/ola-workflow-brief" <<'STUB'
 #!/usr/bin/env bash
 case $1 in
@@ -36,7 +38,8 @@ case $1 in
 esac
 seq 1 25
 tweak=$(dirname "$0")/tweak
-if [ -f "$tweak" ] && [ "${1##*/}" = "$(cat "$tweak")" ]; then echo "changed"; fi
+if [ -f "$tweak" ] && [ "${1##*/}" = "$(cat "$tweak")" ] \
+  && ! security find-generic-password -s ola-workflow-base >/dev/null 2>&1; then echo "changed"; fi
 STUB
 chmod +x "$R/bin/ola-workflow-brief"
 # The matrix copies the profile of the repository it runs in, as the case of this project.
@@ -90,6 +93,20 @@ run
 [ "$rc" = 2 ] \
   && ok "a marker without a reason stops the matrix (exit 2)" \
   || ko "a marker with no reason should exit 2 (got $rc): $out"
+
+# The matrix does not read the keychain of the machine that runs it: a host `security` that
+# finds a token, in front of the PATH, changes nothing in the verdict (#273).
+rm -f "$R/scripts/brief-intended-differences"
+mkdir "$WORK/host"
+printf '#!/bin/sh\necho secret\nexit 0\n' >"$WORK/host/security"
+chmod +x "$WORK/host/security"
+SAVED_PATH=$PATH
+PATH="$WORK/host:$PATH"
+run
+PATH=$SAVED_PATH
+{ [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '== C05 discreet-defaults (caller) differs'; } \
+  && ok "a host keychain that holds a token does not hide a difference" \
+  || ko "a host security finding a token must not change the verdict (got $rc): $out"
 
 # Once the pull request is merged the marker is part of <rev>: it excuses nothing more.
 printf '%s\n' '# un commentaire' '' 'C05 le brief discret change voulu' >"$R/scripts/brief-intended-differences"
