@@ -713,6 +713,15 @@ cat >"$WORK/bin/gh" <<EOF
 #!/usr/bin/env bash
 case \$GH_TOKEN in gh-expired) exit 1 ;; gh-*) ;; *) exit 1 ;; esac
 case " \$* " in
+  *" -X POST "*)
+    # The write probe: written down with its token, then answered as FAKE_WRITE says (422 by
+    # default: a write that GitHub would refuse for want of a body), or as a gh offline.
+    cat >/dev/null
+    printf '%s|%s\\n' "\$GH_TOKEN" "\$*" >>"$WORK/writes"
+    case \${FAKE_WRITE:-422} in
+      offline) exit 1 ;;
+      *) printf 'HTTP/2.0 %s Whatever\\r\\n\\r\\n{"message":"SECRET-FROM-GITHUB"}\\n' "\${FAKE_WRITE:-422}"; exit 1 ;;
+    esac ;;
   *" -i "*) printf 'HTTP/2.0 200 OK\\r\\ngithub-authentication-token-expiration: 2099-01-01 00:00:00 UTC\\r\\n\\r\\n{}\\n' ;;
   *) echo octo ;;
 esac
@@ -783,7 +792,7 @@ WANT="== merge (owner: o) — the coordinator's gh pr merge only
 
 Owner o (this project: o/r)
 base    missing — ola-workflow-tokens setup --owner o base
-merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)
 review  missing — ola-workflow-tokens setup --owner o review"
 check "tokens github: setup merge prints, stores under the owner's service, and shows the owner's status" "$(is "$OUT" "$WANT")"
 check "tokens github: the token is kept under the owner's service, and under no other" \
@@ -1308,7 +1317,7 @@ WANT="== base (owner: incubateur-territoires) — every agent; cannot merge or w
    stored as ola-workflow-base-incubateur-territoires.
 
 Owner incubateur-territoires (this project: incubateur-territoires/foo)
-base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC, can write to incubateur-territoires/foo
 merge   missing — ola-workflow-tokens setup --owner incubateur-territoires merge
 review  missing — ola-workflow-tokens setup --owner incubateur-territoires review"
 check "tokens owner: setup base in a project of an organisation, word for word" "$(is "$OUT" "$WANT")"
@@ -1406,11 +1415,11 @@ store review gh-legacy-review
 OUT=$(tokens "$ORG" status)
 RC=$?
 WANT="Owner incubateur-territoires (this project: incubateur-territoires/foo)
-base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC, can write to incubateur-territoires/foo
 merge   present, but GitHub rejects it (expired or revoked?)
 review  missing — ola-workflow-tokens setup --owner incubateur-territoires review
-base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC
-review (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC"
+base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)
+review (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)"
 check "tokens owner: status in a project, the owner's keys first, then the old ones that exist, word for word" "$(is "$OUT" "$WANT")"
 check "tokens owner: ... and fails when a line is missing or rejected" "$(is "$RC" 1)"
 
@@ -1426,9 +1435,9 @@ for kind in base merge review; do store_owner "$kind" olaurendeau gh-$kind; done
 OUT=$(tokens "$PERSO" status)
 RC=$?
 WANT="Owner olaurendeau (this project: olaurendeau/bar)
-base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC
-merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC
-review  ok, acts as octo, expires 2099-01-01 00:00:00 UTC"
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC, can write to olaurendeau/bar
+merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)
+review  ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)"
 check "tokens owner: status of a healthy owner, no old key shown, code 0" "$([ "$OUT" = "$WANT" ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
 
 # --owner for another owner, in a project or outside: the header has no project.
@@ -1445,7 +1454,7 @@ fresh
 store base gh-legacy-base
 OUT=$(tokens "$NOWHERE" status)
 RC=$?
-WANT="base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC
+WANT="base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)
 Run it in a project, or pass --owner <owner>, to check a token for an owner."
 check "tokens owner: status outside a project shows the old keys and the sentence, code 0" "$([ "$OUT" = "$WANT" ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
 fresh
@@ -1640,6 +1649,107 @@ check "probe: a gh that sleeps 10 s ends the session in under 5 s (${elapsed}s),
 check "probe: ... and neither the fake nor what it started survives ($alive alive of $(wc -l <"$PROBE_LOG/pids" | tr -d ' '))" \
   "$([ "$alive" = 0 ] && [ -s "$PROBE_LOG/pids" ] && echo 0 || echo 1)"
 unset FAKE_GH
+forget_all
+
+# ---------------------------------------------- status: does the base token write to the project
+# H6, H-e, H-f, H-g. The same probe as the session's (ola_github_write_probe, so the same
+# argv, WANT_ARGV above): the fake `gh` of the status tests writes down each probe it receives,
+# with the token it was sent, and answers as FAKE_WRITE says.
+probe_writes() { if [ -f "$WORK/writes" ]; then wc -l <"$WORK/writes" | tr -d ' '; else echo 0; fi; }
+write_status() { # write_status <dir> <args…> → OUT and RC; the probes of the call are in $WORK/writes
+  local dir=$1
+  shift
+  rm -f "$WORK/writes"
+  OUT=$(tokens "$dir" status "$@")
+  RC=$?
+}
+WRITE_403='base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC, but cannot write to incubateur-territoires/foo — the organisation may not have approved it yet, or it was created for another owner: ola-workflow-tokens setup --owner incubateur-territoires base'
+
+# The bug that started it: a token that reads, made for another owner, and a write that GitHub
+# refuses. status no longer says ok, it fails, and it says which write.
+fresh
+for kind in base merge review; do store_owner "$kind" incubateur-territoires "gh-$kind"; done
+export FAKE_WRITE=403
+write_status "$ORG"
+WANT="Owner incubateur-territoires (this project: incubateur-territoires/foo)
+$WRITE_403
+merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)
+review  ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)"
+check "status write: a 403 on the probe says 'but cannot write', word for word, and fails" \
+  "$([ "$OUT" = "$WANT" ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+check "status write: ... and nothing GitHub said is printed" "$(printf '%s' "$OUT" | grep -q SECRET-FROM-GITHUB && echo 1 || echo 0)"
+
+# A write GitHub would refuse only for want of a body: it writes, and the rest decides the code.
+export FAKE_WRITE=422
+write_status "$ORG"
+WANT="Owner incubateur-territoires (this project: incubateur-territoires/foo)
+base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC, can write to incubateur-territoires/foo
+merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)
+review  ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)"
+check "status write: a 422 on the probe says 'can write to', and succeeds when the rest is ok" \
+  "$([ "$OUT" = "$WANT" ] && [ "$RC" = 0 ] && echo 0 || echo 1)"
+# The same probe as the session's: its argv, to the letter, and the token in no argument.
+check "status write: the probe's argv is the one of the session, pinned above (WANT_ARGV)" \
+  "$(is "$(cut -d'|' -f2- <"$WORK/writes")" "$(printf '%s' "$WANT_ARGV" | tr '\n' ' ')")"
+check "status write: ... one probe, sent the base token of the owner and no other" \
+  "$([ "$(probe_writes)" = 1 ] && [ "$(cut -d'|' -f1 <"$WORK/writes")" = gh-base ] && ! cut -d'|' -f2- <"$WORK/writes" | grep -q 'gh-' && echo 0 || echo 1)"
+rm -f "$PROBE_LOG/env-argv"
+PATH=$ENVREC_BIN:$PATH write_status "$ORG"
+check "status write: the token is in the argument of no program the probe runs (a recording env first sees none)" \
+  "$([ "$(probe_writes)" = 1 ] && ! grep -q 'gh-' "$PROBE_LOG"/env-argv 2>/dev/null && echo 0 || echo 1)"
+
+# A probe that tells nothing is not a verdict: unknown (404, 401, 5xx) and offline.
+for fake in 404 401 500 offline; do
+  export FAKE_WRITE=$fake
+  write_status "$ORG"
+  check "status write: a probe answering '$fake' says '(write not checked)' for base, and succeeds" \
+    "$([ "$(printf '%s\n' "$OUT" | sed -n 2p)" = 'base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)' ] && [ "$RC" = 0 ] && [ "$(probe_writes)" = 1 ] && echo 0 || echo 1)"
+done
+
+# merge and review are never probed, whatever the probe would say of them.
+export FAKE_WRITE=403
+fresh
+for kind in merge review; do store_owner "$kind" incubateur-territoires "gh-$kind"; done
+write_status "$ORG"
+check "status write: with a merge and a review token and no base, no probe is made with theirs" \
+  "$([ "$(probe_writes)" = 0 ] && printf '%s\n' "$OUT" | grep -qx 'merge   ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)' && printf '%s\n' "$OUT" | grep -qx 'review  ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)' && echo 0 || echo 1)"
+
+# H-f: the repository is named only beside the project's own owner, and a project is needed.
+fresh
+for kind in base merge review; do store_owner "$kind" incubateur-territoires "gh-$kind"; done
+export FAKE_WRITE=403
+write_status "$NOWHERE" --owner incubateur-territoires
+check "status write: --owner outside a project makes no probe, and says '(write not checked)'" \
+  "$([ "$(probe_writes)" = 0 ] && [ "$RC" = 0 ] && [ "$(printf '%s\n' "$OUT" | head -n 1)" = 'Owner incubateur-territoires' ] && printf '%s\n' "$OUT" | grep -qx 'base    ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)' && echo 0 || echo 1)"
+store_owner base olaurendeau gh-perso
+write_status "$PERSO" --owner incubateur-territoires
+check "status write: --owner for another owner than the project's makes no probe, and no project in the header" \
+  "$([ "$(probe_writes)" = 0 ] && [ "$RC" = 0 ] && [ "$(printf '%s\n' "$OUT" | head -n 1)" = 'Owner incubateur-territoires' ] && echo 0 || echo 1)"
+write_status "$ORG" --owner incubateur-territoires
+check "status write: --owner for the project's own owner probes it, as with no --owner" \
+  "$([ "$(probe_writes)" = 1 ] && [ "$RC" = 1 ] && printf '%s\n' "$OUT" | grep -qxF "$WRITE_403" && echo 0 || echo 1)"
+write_status "$GITHUB"
+check "status write: a project whose remote names no owner makes no probe" "$(is "$(probe_writes)" 0)"
+
+# H-e: the old base key is probed where this project uses it, and not where it does not.
+fresh
+store base gh-legacy-base
+write_status "$ORG"
+check "status write: the old key alone in a project is the one the project uses, so it is probed, with its own token" \
+  "$([ "$(probe_writes)" = 1 ] && [ "$(cut -d'|' -f1 <"$WORK/writes")" = gh-legacy-base ] && [ "$RC" = 1 ] && printf '%s\n' "$OUT" | grep -q '^base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC, but cannot write to incubateur-territoires/foo — ' && printf '%s\n' "$OUT" | grep -qx 'base    missing — ola-workflow-tokens setup --owner incubateur-territoires base' && echo 0 || echo 1)"
+export FAKE_WRITE=422
+write_status "$ORG"
+check "status write: ... and it says 'can write to' where the old key writes, though the owner's key is still missing (code 1)" \
+  "$([ "$RC" = 1 ] && printf '%s\n' "$OUT" | grep -qx 'base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC, can write to incubateur-territoires/foo' && echo 0 || echo 1)"
+store_owner base incubateur-territoires gh-org-base
+export FAKE_WRITE=403
+write_status "$ORG"
+check "status write: the owner's key present, the old one is not probed: only the owner's token is sent" \
+  "$([ "$(probe_writes)" = 1 ] && [ "$(cut -d'|' -f1 <"$WORK/writes")" = gh-org-base ] && printf '%s\n' "$OUT" | grep -qx 'base (no owner) ok, acts as octo, expires 2099-01-01 00:00:00 UTC (write not checked)' && echo 0 || echo 1)"
+write_status "$NOWHERE"
+check "status write: outside a project the old key is not probed" "$(is "$(probe_writes)" 0)"
+unset FAKE_WRITE
+rm -f "$WORK/writes"
 forget_all
 
 # ----------------------------------------------------- what the tokens may do
