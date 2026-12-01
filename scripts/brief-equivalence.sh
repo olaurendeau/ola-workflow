@@ -61,6 +61,16 @@ HOME_DIR=$WORK/home
 CASES=$WORK/cases
 mkdir -p "$HOME_DIR" "$CASES"
 
+# A `security` that finds nothing, in front of the PATH of every render. Since #272 the brief
+# says when the keychain holds no base token for the owner of the remote: without this the
+# cases it marks would not differ on a Mac whose keychain holds one, and would on CI, which has
+# none. The matrix answers the same on both. It exists for the render only: tests/run.sh does
+# the same for the suites, and nothing else puts it on a PATH.
+NO_KEYCHAIN=$WORK/no-keychain
+mkdir "$NO_KEYCHAIN"
+printf '#!/bin/sh\necho "security: item not found" >&2\nexit 44\n' >"$NO_KEYCHAIN/security"
+chmod +x "$NO_KEYCHAIN/security"
+
 # --- The profiles -------------------------------------------------------------------------
 # F: every key declared.
 read -r -d '' F <<'JSON'
@@ -168,12 +178,13 @@ cp "$top/.claude/workflow.json" "$REPO_DIR/.claude/workflow.json" || { echo "bri
 # --- Rendering and comparing ----------------------------------------------------------------
 # render <brief> <dir> <locale: caller|C> <prefix> → <prefix>.out, .err, .rc
 # HOME is the same for both briefs: the user-scope profile and the memory path depend on it.
+# So is the PATH, with the fake `security` in front.
 render() {
   local brief=$1 dir=$2 locale=$3 prefix=$4
   if [ "$locale" = C ]; then
-    HOME=$HOME_DIR LC_ALL=C "$brief" "$dir" >"$prefix.out" 2>"$prefix.err"
+    PATH="$NO_KEYCHAIN:$PATH" HOME=$HOME_DIR LC_ALL=C "$brief" "$dir" >"$prefix.out" 2>"$prefix.err"
   else
-    HOME=$HOME_DIR "$brief" "$dir" >"$prefix.out" 2>"$prefix.err"
+    PATH="$NO_KEYCHAIN:$PATH" HOME=$HOME_DIR "$brief" "$dir" >"$prefix.out" 2>"$prefix.err"
   fi
   echo $? >"$prefix.rc"
 }
