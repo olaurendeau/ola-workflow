@@ -1463,6 +1463,185 @@ RC=$?
 check "tokens owner: a project whose remote names no owner has no owner to check, and is told so, not to run it in a project" \
   "$([ "$(printf '%s\n' "$OUT" | tail -n 1)" = "This project's remote names no GitHub owner. Pass --owner <owner> to check a token for an owner." ] && ! printf '%s' "$OUT" | grep -q 'Run it in a project' && [ "$RC" = 1 ] && echo 0 || echo 1)"
 
+# ------------------------------------------------- the write probe at the start of a session
+# Docs/decisions/0019-github-write-probe-measured.md is the form: `gh api --hostname github.com
+# -i -X POST repos/<owner>/<repo>/pulls --input -`, the body `{}` on the standard input, and
+# its table: 422 can, 403 cannot, anything else (404 included) unknown. Its Evidence is where
+# the absence of effect is proved, by a measurement against GitHub; this is where the form is
+# pinned, argument by argument. The fake `gh` is driven by FAKE_GH and writes down what it
+# receives; it sits in front of the fake of the section above for these calls only.
+PROBE_BIN=$WORK/probe-bin
+PROBE_LOG=$WORK/probe-log
+mkdir -p "$PROBE_BIN" "$PROBE_LOG"
+export PROBE_LOG
+cat >"$PROBE_BIN/gh" <<'EOF'
+#!/usr/bin/env bash
+echo x >>"$PROBE_LOG/calls"
+printf '%s\n' "$@" >"$PROBE_LOG/argv"
+cat >"$PROBE_LOG/stdin"
+printf '%s' "$PWD" >"$PROBE_LOG/pwd"
+printf '%s|%s|%s|%s' "${GH_TOKEN-}" "${GH_PROMPT_DISABLED-}" "${GH_NO_UPDATE_NOTIFIER-}" "${GH_DEBUG-unset}" >"$PROBE_LOG/env"
+case $FAKE_GH in
+  offline) echo 'dial tcp: no route to host' >&2; exit 1 ;;
+  sleep) echo $$ >"$PROBE_LOG/pids"; sleep 10 & echo $! >>"$PROBE_LOG/pids"; wait; exit 0 ;;
+  *) printf 'HTTP/2.0 %s Whatever\r\nContent-Type: application/json\r\n\r\n{"message":"SECRET-FROM-GITHUB"}\n' "$FAKE_GH"; exit 1 ;;
+esac
+EOF
+chmod +x "$PROBE_BIN/gh"
+
+# A PATH with every tool the hook needs and no gh, for the case where gh is not installed.
+NOGH_BIN=$WORK/nogh-bin
+mkdir -p "$NOGH_BIN"
+for tool in bash env jq git security cat dirname basename tr tail sed find kill sleep rm mktemp perl uname head readlink; do
+  src=$(command -v "$tool") && ln -sf "$src" "$NOGH_BIN/$tool"
+done
+check "probe: the PATH without gh has no gh" "$(PATH=$NOGH_BIN command -v gh >/dev/null 2>&1 && echo 1 || echo 0)"
+
+probe_session() { # probe_session <dir> [path] → what the hook said; the env file is $WORK/probe-env
+  local dir=$1 path=${2:-$PROBE_BIN:$PATH}
+  rm -f "$PROBE_LOG"/calls "$PROBE_LOG"/argv "$PROBE_LOG"/stdin "$PROBE_LOG"/pwd "$PROBE_LOG"/env "$PROBE_LOG"/pids
+  : >"$WORK/probe-env"
+  PATH=$path session "$dir" "$WORK/probe-env" 2>&1
+}
+probe_calls() { if [ -f "$PROBE_LOG/calls" ]; then wc -l <"$PROBE_LOG/calls" | tr -d ' '; else echo 0; fi; }
+probe_said_is() { # probe_said_is <dir> <want> → 0 when the hook said exactly that
+  local out
+  out=$(probe_session "$1")
+  if [ "$out" = "$2" ]; then echo 0; else echo "got: $out" >&2; echo 1; fi
+}
+
+OLD_403='ola-workflow: the base GitHub token of this session (ola-workflow-base, no owner) cannot write to incubateur-territoires/foo, so every gh write of this session will fail with a 403. Tell the human to run: ola-workflow-tokens setup --owner incubateur-territoires'
+OWN_403='ola-workflow: the base GitHub token for incubateur-territoires cannot write to incubateur-territoires/foo (the organisation may not have approved it yet), so every gh write of this session will fail with a 403. Tell the human to run: ola-workflow-tokens status'
+
+# The text, per key: the old one alone, then the owner's.
+forget_all
+store base probe-legacy-token
+export FAKE_GH=403
+check "probe: a 403 with the old key alone says the text of 'no owner', word for word" "$(probe_said_is "$ORG" "$OLD_403")"
+forget_all
+store_owner base incubateur-territoires probe-org-token
+check "probe: a 403 with the key of the owner says 'may not have approved it', word for word" "$(probe_said_is "$ORG" "$OWN_403")"
+check "probe: ... in discreet mode as in integrated (decision D1: both)" "$(probe_said_is "$ORG_DISCREET" "$OWN_403")"
+store base probe-legacy-token
+check "probe: both keys, the owner's is the one that served, so the text is the owner's" "$(probe_said_is "$ORG" "$OWN_403")"
+
+# The table of decision 0019, row by row. 404 is unknown, not cannot.
+forget_all
+store_owner base incubateur-territoires probe-org-token
+for code in 422 404 401 410 500 502 301 200; do
+  export FAKE_GH=$code
+  out=$(probe_session "$ORG")
+  check "probe: a $code says nothing (decision 0019: only 403 is cannot)" \
+    "$([ -z "$out" ] && [ "$(probe_calls)" = 1 ] && echo 0 || echo 1)"
+done
+export FAKE_GH=offline
+out=$(probe_session "$ORG")
+check "probe: offline (no status line, exit 1) says nothing" "$([ -z "$out" ] && [ "$(probe_calls)" = 1 ] && echo 0 || echo 1)"
+out=$(probe_session "$ORG" "$NOGH_BIN")
+check "probe: no gh on the PATH says nothing, and the session is still told nothing else" "$([ -z "$out" ] && echo 0 || echo 1)"
+export FAKE_GH=403
+out=$(probe_session "$ORG" "$NOGH_BIN")
+check "probe: ... even where a 403 would have been said, and the session did run (it wrote the owner's line)" \
+  "$([ -z "$out" ] && grep -q 'ola-workflow-base-incubateur-territoires' "$WORK/probe-env" && echo 0 || echo 1)"
+
+# The form: argv, body, environment, folder. Decision 0019, "The probe is one call, in this
+# exact form". A change to any of it is a new decision, not an edit.
+export FAKE_GH=403
+probe_session "$ORG" >/dev/null
+WANT_ARGV='api
+--hostname
+github.com
+-i
+-X
+POST
+repos/incubateur-territoires/foo/pulls
+--input
+-'
+check "probe: the argv is exactly that of decision 0019 (M06, candidate 3), the path built from owner and repo" \
+  "$(is "$(cat "$PROBE_LOG/argv")" "$WANT_ARGV")"
+check "probe: the body on the standard input is exactly {} (decision 0019)" "$(is "$(cat "$PROBE_LOG/stdin")" '{}')"
+check "probe: the token is in gh's environment, never in its argv, and no field is added" \
+  "$([ "$(cut -d'|' -f1 <"$PROBE_LOG/env")" = probe-org-token ] && ! grep -q probe-org-token "$PROBE_LOG/argv" && ! grep -qE '^-[fF]$|^--(raw-)?field$' "$PROBE_LOG/argv" && echo 0 || echo 1)"
+# A process that is exec'd with the token among its arguments is written down by exec logging
+# (eslogger, an EDR, ps), whatever gh then does with it. A recording `env` first on the PATH
+# stands for any such program: it writes down every argument it is given, then does its job.
+ENVREC_BIN=$WORK/envrec-bin
+mkdir -p "$ENVREC_BIN"
+cat >"$ENVREC_BIN/env" <<'EOF_ENV'
+#!/bin/bash
+printf '%s\n' "$@" >>"$PROBE_LOG/env-argv"
+exec /usr/bin/env "$@"
+EOF_ENV
+chmod +x "$ENVREC_BIN/env"
+rm -f "$PROBE_LOG/env-argv"
+probe_session "$ORG" "$ENVREC_BIN:$PROBE_BIN:$PATH" >/dev/null
+check "probe: the token is in the argument of no program the probe runs (a recording env first on the PATH sees none)" \
+  "$([ "$(cut -d'|' -f1 <"$PROBE_LOG/env")" = probe-org-token ] && ! grep -q probe-org-token "$PROBE_LOG"/env-argv 2>/dev/null && echo 0 || echo 1)"
+probe_session "$ORG" >/dev/null
+check "probe: gh has no prompt and no notice of an update" "$(is "$(cut -d'|' -f2-3 <"$PROBE_LOG/env")" '1|1')"
+check "probe: gh runs outside the project: its folder is / and not the project" \
+  "$([ "$(cat "$PROBE_LOG/pwd")" = / ] && [ "$(cat "$PROBE_LOG/pwd")" != "$ORG" ] && echo 0 || echo 1)"
+GH_DEBUG=api probe_session "$ORG" >/dev/null
+check "probe: GH_DEBUG, which would print the token, does not reach gh" "$(is "$(cut -d'|' -f4 <"$PROBE_LOG/env")" unset)"
+out=$(probe_session "$ORG")
+check "probe: nothing GitHub says is printed, only the fixed message" \
+  "$([ "$out" = "$OWN_403" ] && ! printf '%s' "$out" | grep -q 'SECRET-FROM-GITHUB\|probe-org-token' && echo 0 || echo 1)"
+check "probe: one call per session" "$(is "$(probe_calls)" 1)"
+check "probe: the file the session writes still holds no token, and the GH_TOKEN of the owner is sourced" \
+  "$([ "$(sourced_var "$WORK/probe-env" GH_TOKEN)" = probe-org-token ] && ! grep -q 'probe-org-token' "$WORK/probe-env" && echo 0 || echo 1)"
+check "probe: the line of GH_TOKEN is the one without a probe, byte for byte" \
+  "$([ "$(cat "$WORK/probe-env")" = "$(ola_token_env_line incubateur-territoires)" ] && echo 0 || echo 1)"
+
+# The names the probe puts in a path are checked again, whatever the caller did.
+export FAKE_GH=403
+for bad in 'a/b' '..' 'a b' '' 'o?x=1'; do
+  rm -f "$PROBE_LOG/calls"
+  got=$(PATH=$PROBE_BIN:$PATH ola_github_write_probe tok incubateur-territoires "$bad")
+  check "probe: the repository '$bad' reaches no call and answers unknown" \
+    "$([ "$got" = unknown ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"
+  rm -f "$PROBE_LOG/calls"
+  got=$(PATH=$PROBE_BIN:$PATH ola_github_write_probe tok "$bad" foo)
+  check "probe: the owner '$bad' reaches no call and answers unknown" \
+    "$([ "$got" = unknown ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"
+done
+got=$(PATH=$PROBE_BIN:$PATH ola_github_write_probe "" incubateur-territoires foo)
+check "probe: no token reaches no call and answers unknown" "$([ "$got" = unknown ] && [ "$(probe_calls)" = 0 ] && echo 0 || echo 1)"
+
+# No call at all: no owner, no token, off, no CLAUDE_ENV_FILE, a GitLab project.
+for dir in "$NOREMOTE" "$UNDERSCORE" "$LOCALPATH" "$SUBGROUP"; do
+  store base probe-legacy-token
+  out=$(probe_session "$dir")
+  check "probe: $(basename "$dir") names no owner, so no call" "$([ "$(probe_calls)" = 0 ] && [ -z "$out" ] && echo 0 || echo 1)"
+done
+forget_all
+out=$(probe_session "$ORG")
+check "probe: no token, no call, and only the sentence of the missing token" \
+  "$([ "$(probe_calls)" = 0 ] && printf '%s' "$out" | grep -q 'there is no base GitHub token in the keychain for incubateur-territoires' && ! printf '%s' "$out" | grep -q 'cannot write' && echo 0 || echo 1)"
+store_owner base incubateur-territoires probe-org-token
+out=$(probe_session "$ORG_OFF")
+check "probe: github_tokens off, no call, nothing said" "$([ "$(probe_calls)" = 0 ] && [ -z "$out" ] && echo 0 || echo 1)"
+rm -f "$PROBE_LOG/calls"
+out=$(PATH=$PROBE_BIN:$PATH session "$ORG" "" 2>&1)
+check "probe: no CLAUDE_ENV_FILE, no call" "$([ "$(probe_calls)" = 0 ] && ! printf '%s' "$out" | grep -q 'cannot write' && echo 0 || echo 1)"
+store base probe-legacy-token
+out=$(probe_session "$GL")
+check "probe: a GitLab project, no call" "$([ "$(probe_calls)" = 0 ] && ! printf '%s' "$out" | grep -q 'cannot write' && echo 0 || echo 1)"
+
+# A gh that sleeps: the session ends within the watchdog, says nothing, and leaves no process.
+export FAKE_GH=sleep
+start=$(date +%s)
+out=$(probe_session "$ORG")
+elapsed=$(( $(date +%s) - start ))
+sleep 0.5
+alive=0
+while read -r pid; do if kill -0 "$pid" 2>/dev/null; then alive=$((alive + 1)); fi; done <"$PROBE_LOG/pids"
+check "probe: a gh that sleeps 10 s ends the session in under 5 s (${elapsed}s), says nothing" \
+  "$([ "$elapsed" -lt 5 ] && [ -z "$out" ] && echo 0 || echo 1)"
+check "probe: ... and neither the fake nor what it started survives ($alive alive of $(wc -l <"$PROBE_LOG/pids" | tr -d ' '))" \
+  "$([ "$alive" = 0 ] && [ -s "$PROBE_LOG/pids" ] && echo 0 || echo 1)"
+unset FAKE_GH
+forget_all
+
 # ----------------------------------------------------- what the tokens may do
 # The two rights that matter, read from the one table, so that a change to it is a change
 # this suite sees.
