@@ -1214,7 +1214,7 @@ esac
 # reported as "the exact form" (#276). The sentence that forbids the addition must stay in
 # what the reviewer reads, the agent and the brief both.
 case $prr in
-  *'alone in its own Bash call'*'no `--jq`, `-q`, pipe, `&&` or redirection'*'A 403 on it means the form was altered'*'the line you sent, byte for byte'*)
+  *'alone in its own Bash call'*'no `--jq`, `-q`, pipe, `&&` or redirection'*'a 403 on it means the form was altered'*'the line you sent, byte for byte'*)
     ok "pr-reviewer: sends the status alone, nothing appended, and quotes the refused line" ;;
   *) ko "pr-reviewer: does not forbid an added --jq on the status, nor ask the refused line byte for byte" ;;
 esac
