@@ -3077,6 +3077,83 @@ else
   ko "forge github: the brief is refused"
 fi
 
+# --- workflow-init recognises a GitLab project (#171) -----------------------------------
+# The skill is a prompt, so what is tested is what it says. Every pin below sits on the one
+# section that owns the subject (`## On GitLab`), not on the whole file, so a sentence that
+# appears elsewhere cannot satisfy it. The liveness witness comes first: an empty section
+# makes every negative assertion below pass for nothing.
+gl=$(awk '/^## On GitLab/{on=1; next} on && /^## /{exit} on' "$ROOT/skills/workflow-init/SKILL.md" | tr -s '\n ' ' ')
+if [ "${#gl}" -gt 500 ]; then
+  ok "workflow-init: the GitLab section exists and is not empty"
+else
+  ko "workflow-init: the GitLab section is missing or empty"
+fi
+gl_says() { # gl_says <label> <pattern>
+  # The pattern is a glob on purpose: the caller writes the `*` between its phrases.
+  # shellcheck disable=SC2254
+  case $gl in
+    $2) ok "workflow-init GitLab: $1" ;;
+    *) ko "workflow-init GitLab: $1" ;;
+  esac
+}
+gl_says "proposes forge gitlab for gitlab.com" \
+  '*For `gitlab.com`, propose `"forge": "gitlab"`*'
+gl_says "asks which forge hosts any other host, in the epic's words" \
+  '*"Which forge hosts <host>? GitHub or GitLab."*'
+gl_says "never guesses a self-managed host for GitHub Enterprise" \
+  '*git.example.com*GitHub Enterprise*'
+gl_says "writes forge only on an answer, decision 0007" \
+  '*only on an answer*0007*'
+gl_says "an unclear answer writes no forge" \
+  '*unclear*write no `forge`*'
+gl_says "glab missing: the epic's words, verbatim" \
+  '*`glab is not installed. Install it (https://gitlab.com/gitlab-org/cli) and run /ola-workflow:workflow-init again.`*'
+gl_says "glab is checked for the host, not only for the PATH" \
+  '*glab auth status --hostname <host>*'
+gl_says "glab missing or not signed in: nothing is written" \
+  '*Either way write nothing*'
+gl_says "no version floor for glab" \
+  '*does not check the version*'
+gl_says "the protection is read with an explicit project path" \
+  '*glab api --hostname <host> projects/<path>/protected_branches/<branch>*'
+gl_says "the project path has its slashes encoded" \
+  '*%2F*'
+gl_says "Developers able to merge, or no protection, give the epic's warning" \
+  '*`Developers can merge into <base_branch>. Set "Allowed to merge" to Maintainers (Settings > Repository > Protected branches): until then nothing stops an agent from merging.`*'
+gl_says "the warning does not let init go on in silence" \
+  '*ask the human whether to go on*'
+gl_says "no job may carry the name of the review status" \
+  '*CI job*name of the review status*`agent-review`*cannot be written*'
+gl_says "the human's two granular tokens, one for the status and one for the merge" \
+  '*two fine-grained personal access tokens*limited to the project*status*merge*'
+gl_says "the tokens are made by ola-workflow-tokens setup" \
+  '*`ola-workflow-tokens setup`*'
+gl_says "github_tokens keeps its name on GitLab" \
+  '*`github_tokens` keeps its name*'
+gl_says "integrated mode warns that the agents can read the Terraform state" \
+  "*\`The agents' GitLab account is a Developer: it can read this project's Terraform state, secrets included. If that state holds secrets, keep it in another project, or do not use integrated mode here.\`*"
+gl_says "discreet mode: a granular read-only token limited to the project, from setup base" \
+  '*In `discreet` mode*fine-grained personal access token*read*"Terraform State"*`ola-workflow-tokens setup base`*'
+case $gl in
+  *"the human's glab login"*|*"your glab login"*) ko "workflow-init GitLab: the human's glab login is presented as the agents' identity" ;;
+  *) ok "workflow-init GitLab: the human's glab login is not the agents' identity" ;;
+esac
+case $gl in
+  *'projects/:id'*|*'projects/:fullpath'*) ko "workflow-init GitLab: the protection is read through :id, which resolved nothing (M10)" ;;
+  *) ok "workflow-init GitLab: the protection is never read through :id" ;;
+esac
+case $gl in
+  *'/terraform'*|*'terraform_state'*) ko "workflow-init GitLab: the Terraform API is read" ;;
+  *) ok "workflow-init GitLab: the Terraform API is not read" ;;
+esac
+# The brief refuses a GitLab profile until the plugin supports it: step 6 has to say whose
+# refusal that is, or init reports a valid profile as a broken one.
+step6=$(awk '/^6\. \*\*Validate/{on=1} on && /^7\. /{exit} on' "$ROOT/skills/workflow-init/SKILL.md" | tr -s '\n ' ' ')
+case $step6 in
+  *'`forge: gitlab`'*'refuses'*'profile is valid'*) ok "workflow-init: step 6 says a refused GitLab profile is the plugin's refusal, not the profile's" ;;
+  *) ko "workflow-init: step 6 does not say a refused GitLab profile is valid" ;;
+esac
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total agent test(s) failed"
   exit 1
