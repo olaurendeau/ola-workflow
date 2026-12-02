@@ -3118,7 +3118,7 @@ gl_says "the protection is read with an explicit project path" \
   '*glab api --hostname <host> projects/<path>/protected_branches/<branch>*'
 gl_says "the project path has its slashes encoded" \
   '*%2F*'
-gl_says "Developers able to merge, or no protection, give the epic's warning" \
+gl_says "Developers able to merge give the epic's warning" \
   '*`Developers can merge into <base_branch>. Set "Allowed to merge" to Maintainers (Settings > Repository > Protected branches): until then nothing stops an agent from merging.`*'
 gl_says "the warning does not let init go on in silence" \
   '*ask the human whether to go on*'
@@ -3137,11 +3137,11 @@ gl_says "discreet mode: a granular read-only token limited to the project, from 
 gl_says "github.com writes nothing: no key means GitHub" \
   '*For `github.com`, write nothing*no key means GitHub*'
 gl_says "altssh.gitlab.com is read as gitlab.com, for the forge, glab and the protection path" \
-  '*`altssh.gitlab.com`*is `gitlab.com`*forge*glab*protection*'
+  '*`altssh.gitlab.com`*it is `gitlab.com`*everywhere below, for the forge, for glab and for the protection*path*'
 gl_says "a Developer entry (30) gives the warning" \
   '*If any entry is 30, say:*`Developers can merge into <base_branch>.*'
 gl_says "a 404 is not read as open to Developers: the exact-name rule is all that was checked" \
-  '*A 404 does not say that*by its exact name*wildcard*by hand*Maintainers*'
+  '*A 404 does not say that*by its exact name (wildcard rules are not checked), and that the human must*check by hand that only Maintainers can merge there*'
 case $gl in
   *'30, or the branch is not protected'*) ko "workflow-init GitLab: a 404 gives the Developers warning, though a wildcard rule also answers 404" ;;
   *) ok "workflow-init GitLab: a 404 does not give the Developers warning" ;;
