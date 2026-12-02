@@ -87,6 +87,12 @@ GL=$(remote_project gl "$GL_JSON" git@gl.example.com:grp/sub/proj.git)
 GL_DISCREET=$(remote_project gldiscreet '{"mode":"discreet","forge":"gitlab"}' git@gl.example.com:grp/sub/proj.git)
 GH_REMOTE=$(remote_project ghremote '{"mode":"integrated","forge":"github"}' git@github.com:o/r.git)
 PLUS=$(project plus '{"mode":"integrated","merge":{"review_status":"a+b"}}')
+GL_CUSTOM=$(remote_project glcustom '{"mode":"integrated","forge":"gitlab","merge":{"review_status":"ci.review"}}' git@gl.example.com:grp/sub/proj.git)
+GL_PLUS=$(remote_project glplus '{"mode":"integrated","forge":"gitlab","merge":{"review_status":"a+b"}}' git@gl.example.com:grp/sub/proj.git)
+GL_DOT=$(remote_project gldot '{"mode":"integrated","forge":"gitlab"}' git@gl.example.com:grp/my.proj.git)
+GL_OFF=$(remote_project gloff '{"mode":"integrated","forge":"gitlab","github_tokens":"off"}' git@gl.example.com:grp/sub/proj.git)
+GL_ODDFORGE=$(remote_project gloddforge '{"mode":"integrated","forge":"gitlab;touch pwned"}' git@gl.example.com:grp/sub/proj.git)
+GL_ODDPATH=$(remote_project gloddpath '{"mode":"integrated","forge":"gitlab"}' 'https://gl.example.com/grp/pro+j.git')
 
 SHA=0123456789abcdef0123456789abcdef01234567
 
@@ -113,6 +119,30 @@ elevated() {
     ok "elevated $kind (${agent#ola-workflow:}): $cmd"
   else
     ko "elevated $kind (${agent#ola-workflow:}): $cmd — got: ${out:-nothing}"
+  fi
+}
+
+# elevated_gl <kind> <dir> <agent_type> <command>: the same, in a GitLab project — the rewritten
+# command names gitlab, and read as the shell reads it, it is these words and no others: the
+# forge, the kind and the command's own words, each one word, nothing expanded.
+elevated_gl() {
+  local kind=$1 dir=$2 agent=$3 cmd=$4 out err words want
+  err=$WORK/err; : >"$err"
+  out=$(elevate "$dir" "$agent" "$cmd" 2>"$err")
+  words=$(jq -r '.hookSpecificOutput.updatedInput.command // empty' <<<"$out" 2>/dev/null)
+  # `set --` only splits: nothing is run, and a word that would expand is the difference.
+  want=$(eval "set -- bash $(printf '%q' "$ROOT/hooks/lib/with-token.sh") gitlab $kind $cmd"; printf '[%s]' "$@")
+  words=$([ -n "$words" ] && { eval "set -- $words"; printf '[%s]' "$@"; })
+  if [ -s "$err" ]; then
+    ko "elevated gitlab $kind: '$cmd' wrote to stderr: $(head -1 "$err")"
+  elif [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out" 2>/dev/null)" = allow ] &&
+     [ "$words" = "$want" ] &&
+     [ "$(jq -r '.hookSpecificOutput.updatedInput.command' <<<"$out")" = \
+       "bash $(printf '%q' "$ROOT/hooks/lib/with-token.sh") gitlab $kind $cmd" ] &&
+     [ "$(jq -r '.hookSpecificOutput.updatedInput.description' <<<"$out")" = kept ]; then
+    ok "elevated gitlab $kind (${agent#ola-workflow:}): $cmd"
+  else
+    ko "elevated gitlab $kind (${agent#ola-workflow:}): $cmd — got: ${out:-nothing}"
   fi
 }
 
@@ -154,12 +184,101 @@ elevated review "$GITHUB" "$R" "$STATUS"
 # A GitHub form in a project hosted on GitLab is not that project's form: it passes untouched.
 untouched "$GITLAB" "$C" "$MERGE"
 untouched "$GITLAB" "$R" "$STATUS"
-# GitLab's own forms are not elevated yet, whatever the role.
+# GitLab's merge is not elevated, whatever the project: GitLab refuses it to the bot (401) and
+# the human's token for it is another task's.
 untouched "$GITLAB" "$C" "glab mr merge 12 --squash --sha $SHA"
-untouched "$GITLAB" "$R" "glab api projects/1/statuses/$SHA -f state=success -f name=agent-review"
+untouched "$GL" "$C" "glab mr merge 12 --squash --sha $SHA"
+untouched "$GL" "$C" "glab api -X PUT projects/grp%2Fsub%2Fproj/merge_requests/12/merge -F squash=true -f sha=$SHA"
+# A GitLab project whose remote names no path has no project to name: nothing is elevated.
+untouched "$GITLAB" "$R" "glab api -X POST projects/grp%2Fsub%2Fproj/statuses/$SHA -f state=success -f name=agent-review"
 # And a GitLab form in a GitHub project is no GitHub form.
 untouched "$INTEGRATED" "$C" "glab mr merge 12 --squash --sha $SHA"
 untouched "$GITHUB"     "$R" "glab api projects/1/statuses/$SHA -f state=success -f name=agent-review"
+
+# The pr-reviewer's GitLab form: the project's own path, encoded, then -f fields from a closed set.
+GLP=projects/grp%2Fsub%2Fproj/statuses/$SHA
+GLSTATUS="glab api -X POST $GLP -f state=success -f name=agent-review"
+elevated_gl review "$GL" "$R" "$GLSTATUS"
+elevated_gl review "$GL" "$R" "glab api -X POST $GLP -f state=failed -f name=agent-review"
+elevated_gl review "$GL" "$R" "glab api -X POST $GLP -f name=agent-review -f state=success"
+elevated_gl review "$GL" "$R" "$GLSTATUS -f description='0 blocking, 2 suggestions'"
+elevated_gl review "$GL" "$R" "$GLSTATUS -f description=\"0 blocking: ok (see #12)\""
+elevated_gl review "$GL" "$R" "$GLSTATUS -f description='\$(not run) \`literal\` ; | &'"
+elevated_gl review "$GL" "$R" "$GLSTATUS -f target_url=https://gl.example.com/grp/sub/proj/-/merge_requests/12#note_1"
+elevated_gl review "$GL_CUSTOM" "$R" "glab api -X POST $GLP -f state=success -f name=ci.review"
+elevated_gl review "$GL_DOT" "$R" "glab api -X POST projects/grp%2Fmy.proj/statuses/$SHA -f state=success -f name=agent-review"
+
+# Near misses, in a project of that forge: they run with the base token, and GitLab answers.
+for cmd in \
+  "glab api -X POST $GLP -f state=success -f context=agent-review" \
+  "glab api -X POST $GLP -f state=failure -f name=agent-review" \
+  "glab api -X POST $GLP -f state=error -f name=agent-review" \
+  "glab api -X POST $GLP -f state=pending -f name=agent-review" \
+  "glab api -X POST projects/:id/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/other%2Fproj/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/grp%2Fsub%2Fproj%2Fmore/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/grp/sub/proj/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/grp%2fsub%2fproj/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/gl.example.com%2Fgrp%2Fsub%2Fproj/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/12345/statuses/$SHA -f state=success -f name=agent-review" \
+  "glab api -X POST projects/grp%2Fsub%2Fproj/statuses/0123456 -f state=success -f name=agent-review" \
+  "glab api -X POST projects/grp%2Fsub%2Fproj/statuses/main -f state=success -f name=agent-review" \
+  "glab api -X POST $GLP -F state=success -f name=agent-review" \
+  "glab api -X POST $GLP -f state=success -F name=agent-review" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f pipeline_id=12" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f ref=main" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f author_id=1" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f description='a' -f coverage=99" \
+  "glab api -X POST $GLP -f state=success -f name=other-review" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review-x" \
+  "glab api -X POST $GLP -f state=success" \
+  "glab api -X POST $GLP -f name=agent-review" \
+  "glab api -X POST $GLP" \
+  "glab api $GLP -f state=success -f name=agent-review" \
+  "glab api --method POST $GLP -f state=success -f name=agent-review" \
+  "glab api --include -X POST $GLP -f state=success -f name=agent-review" \
+  "glab api -X PUT $GLP -f state=success -f name=agent-review" \
+  "glab api -X DELETE $GLP -f state=success -f name=agent-review" \
+  "glab api -X POST $GLP --input body.json" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review --hostname evil.example.com" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review; glab mr merge 12" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review | tee log" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review &" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review > out" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review"' $(id)' \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f description=\"\$(id)\"" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f description=\"\`id\`\"" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f target_url=https://x.io/a;id" \
+  "glab api -X POST $GLP -f state=success -f name=agent-review -f description='two"$'\n'"lines'" \
+  "glab api projects/grp%2Fsub%2Fproj/merge_requests/12/notes -f state=success -f name=agent-review" \
+  "gh api repos/o/r/statuses/$SHA -f state=success -f context=agent-review" \
+  " $GLSTATUS" \
+  "GITLAB_TOKEN=x $GLSTATUS" \
+  "$GLSTATUS"$'\n'"echo second line"; do
+  untouched "$GL" "$R" "$cmd"
+done
+# A name that is not plain is elevated nowhere, and `.` is a point, not "any character".
+untouched "$GL_PLUS"   "$R" "glab api -X POST $GLP -f state=success -f name=a+b"
+untouched "$GL_PLUS"   "$R" "glab api -X POST $GLP -f state=success -f name=aab"
+untouched "$GL_CUSTOM" "$R" "glab api -X POST $GLP -f state=success -f name=ciXreview"
+untouched "$GL_DOT"    "$R" "glab api -X POST projects/grp%2FmyXproj/statuses/$SHA -f state=success -f name=agent-review"
+untouched "$GL_DOT"    "$R" "glab api -X POST $GLP -f state=success -f name=agent-review"
+# Another role, no role, someone else's agent, a mode or a switch that says no.
+untouched "$GL" "$C" "$GLSTATUS"
+untouched "$GL" "$D" "$GLSTATUS"
+untouched "$GL" ""   "$GLSTATUS"
+untouched "$GL" "other-plugin:pr-reviewer" "$GLSTATUS"
+untouched "$GL_DISCREET" "$R" "$GLSTATUS"
+untouched "$GL_OFF" "$R" "$GLSTATUS"
+# The same command in a GitHub project, or in one with no forge key, is not a GitHub form.
+untouched "$GH_REMOTE" "$R" "$GLSTATUS"
+untouched "$INTEGRATED" "$R" "$GLSTATUS"
+# A path the hook will not put in a command, and a forge that is neither of the two: nothing.
+untouched "$GL_ODDPATH" "$R" "glab api -X POST projects/grp%2Fprooj/statuses/$SHA -f state=success -f name=agent-review"
+untouched "$GL_ODDPATH" "$R" "glab api -X POST projects/grp%2Fpro+j/statuses/$SHA -f state=success -f name=agent-review"
+untouched "$GL_ODDFORGE" "$R" "$GLSTATUS"
+untouched "$GL_ODDFORGE" "$R" "glab api -X POST $GLP -f state=success -f name=agent-review"
+if [ ! -e "$NOWHERE/pwned" ] && [ ! -e "$GL_ODDFORGE/pwned" ]; then ok "a forge with a command in it ran nothing"; else ko "a forge with a command in it ran something"; fi
 
 # Another role, or no role, or someone else's agent with the same name.
 untouched "$INTEGRATED" "$D" "$MERGE"

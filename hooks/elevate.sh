@@ -8,14 +8,25 @@
 #   the pr-reviewer   gh api [-X POST] repos/<owner>/<repo>/statuses/<40-hex SHA>
 #                       -f state=… -f context=<review status> [-f description='…'] [-f target_url=…]
 #
+# On GitLab (`forge: gitlab`) the pr-reviewer has one form, the review status, and the merge
+# has none yet:
+#
+#   the pr-reviewer   glab api -X POST projects/<this project's path, `/` as %2F>/statuses/<40-hex SHA>
+#                       -f state=(success|failed) -f name=<review status> [-f description='…'] [-f target_url=…]
+#
+# The path is the profile's own project, read from its remote, never `:id` (which glab resolves
+# against whichever remote it prefers, measured) and never another project of the human's: the
+# token this form is given writes as the human. What GitLab says of who wrote a status is read
+# back by bin/ola-workflow-review-status.
+#
 # The release runs with the merge token (Contents: write): no token is added. The tag is
 # verified to exist, the notes are the annotated tag's, and nothing else is accepted — no
 # --target, no --draft, no attached file, no --notes-file, which would publish a file the
 # coordinator names.
 #
-# Those are the GitHub forms, tried only in a project whose `forge` is github (the default).
-# For those, the command is rewritten to run through hooks/lib/with-token.sh, which is told
-# the forge, and allowed. GitLab's forms are not here yet: a project on gitlab elevates nothing.
+# The forms of a forge are tried only in a project whose `forge` is that forge (github is the
+# default). The command is rewritten to run through hooks/lib/with-token.sh, which is told the
+# forge, and allowed.
 # Everything else passes through untouched, as if this hook did not exist: no rewrite, no
 # decision, the human's permission rules apply as they are written. That matters, because a
 # rewritten command is the one those rules are matched against (measured), so rewriting
@@ -82,13 +93,20 @@ ola_profile_path "$cwd" >/dev/null 2>&1 || exit 0
 [ "$(ola_profile_mode "$cwd" 2>/dev/null)" = integrated ] || exit 0
 [ "$(ola_profile_get github_tokens "$cwd" "" keychain 2>/dev/null)" = off ] && exit 0
 
-# Only the forms of the project's forge are tried. A form of the other forge, or of a forge
-# this hook has no form for yet (gitlab, for now), is not elevated: it runs with the base
-# token, and the forge answers.
+# Only the forms of the project's forge are tried. A form of the other forge is not elevated:
+# it runs with the base token, and the forge answers. The forge is one of two literals from
+# here on: the rewritten command is given the literal, never the profile's text.
 forge=$(ola_profile_get forge "$cwd" "" github 2>/dev/null)
 kind=""
 case $forge in
+  gitlab)
+    forge=gitlab
+    case $role in
+      pr-reviewer)
+        [[ $command_line == "glab api "*statuses/* ]] && kind=review ;;
+    esac ;;
   github)
+    forge=github
     case $role in
       coordinator)
         if [[ $command_line =~ $MERGE_FORM ]]; then
@@ -120,25 +138,39 @@ if [ "$kind" = review ]; then
   esac
   context_re=${context//./\\.}
   q="'"
-  repo='repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|\{owner\}/\{repo\})'
   # A description in single quotes may hold anything but a single quote; in double quotes,
   # nothing the shell would expand. A URL is unquoted and holds no metacharacter.
   description="description=(${q}[^${q}]*${q}|\"[^\"\$\`\\\\]*\")"
-  fields="-f (state=(success|failure|error|pending)|context=$context_re|$description|target_url=https://[A-Za-z0-9/._~:%#=+@-]+)"
-  status_form="^gh api (-X POST |--method POST )?$repo/statuses/$SHA( $fields)+\$"
+  url="target_url=https://[A-Za-z0-9/._~:%#=+@-]+"
+  if [ "$forge" = gitlab ]; then
+    # The one project is this one: its path from the remote, put in the expression only when it
+    # is made of plain components (hooks/lib/gitlab-tokens.sh), `.` escaped as in the name.
+    # shellcheck source=hooks/lib/gitlab-tokens.sh
+    . "$SELF_DIR/lib/gitlab-tokens.sh"
+    gl_id=$(ola_gitlab_id "$cwd" 2>/dev/null) || exit 0
+    gl_path=$(ola_gitlab_project_path "$gl_id" 2>/dev/null) || exit 0
+    gl_path_re=${gl_path//./\\.}
+    fields="-f (state=(success|failed)|name=$context_re|$description|$url)"
+    status_form="^glab api -X POST projects/$gl_path_re/statuses/$SHA( $fields)+\$"
+    has_name=" -f name=$context_re( |\$)"
+  else
+    repo='repos/([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+|\{owner\}/\{repo\})'
+    fields="-f (state=(success|failure|error|pending)|context=$context_re|$description|$url)"
+    status_form="^gh api (-X POST |--method POST )?$repo/statuses/$SHA( $fields)+\$"
+    has_name=" -f context=$context_re( |\$)"
+  fi
   # The form says which fields may appear, not that the two which matter do.
   has_state=' -f state='
-  has_context=" -f context=$context_re( |\$)"
   [[ $command_line =~ $status_form ]] || exit 0
   [[ $command_line =~ $has_state ]] || exit 0
-  [[ $command_line =~ $has_context ]] || exit 0
+  [[ $command_line =~ $has_name ]] || exit 0
 fi
 
 # A release is run with the merge token: the kind says what the command is, the token is
 # the one that may write contents.
 token=$kind
 [ "$kind" = release ] && token=merge
-rewritten="bash $(printf '%q' "$SELF_DIR/lib/with-token.sh") $forge $token $command_line"
+rewritten="bash $(printf '%q' "$SELF_DIR/lib/with-token.sh") $(printf '%q' "$forge") $token $command_line"
 reason="ola-workflow: the $role runs this with the $kind token"
 [ "$kind" = release ] && reason="ola-workflow: the $role publishes this release with the $token token"
 printf '%s' "$input" | jq -c --arg c "$rewritten" --arg r "$reason" '
