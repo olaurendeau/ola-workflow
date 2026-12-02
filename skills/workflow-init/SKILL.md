@@ -190,6 +190,9 @@ write comes from something you ran or something the human told you, and nothing 
 Between steps 3 and 5, read the host in `ola-profile id` (the first segment). It tells you
 which forge hosts the project, and a wrong answer is not a cosmetic one: `forge` decides
 which commands every agent runs. With no remote there is no host: leave `forge` out.
+The ssh-over-443 host `altssh.gitlab.com` serves git, not the API: it is `gitlab.com`, so
+read it as `gitlab.com` everywhere below, for the forge, for glab and for the protection
+path (`altssh.gitlab.com/<path>` is `gitlab.com/<path>`).
 
 **The forge.** `forge` is written only on an answer, never on a guess (decision 0007). For
 `gitlab.com`, propose `"forge": "gitlab"` and write it once the human agrees. For
@@ -218,8 +221,12 @@ glab api --hostname <host> projects/<path>/protected_branches/<branch>
 the base branch, which is `base_branch` if the human named one and otherwise the branch
 `origin/HEAD` names, written the same way. Never `:id`: with an `upstream` remote glab
 resolved nothing (measured, M10). In `merge_access_levels`, 40 is Maintainers, 30 Developers,
-0 no one. If any entry is 30, or the branch is not protected under that name (a 404), say:
+0 no one. If any entry is 30, say:
 `Developers can merge into <base_branch>. Set "Allowed to merge" to Maintainers (Settings > Repository > Protected branches): until then nothing stops an agent from merging.`
+A 404 does not say that: it means no rule protects the branch by its exact name, and a
+branch protected only by a wildcard rule answers 404 too. Say instead that no rule protects
+<base_branch> by its exact name (wildcard rules are not checked), and that the human must
+check by hand that only Maintainers can merge there.
 Do not go on in silence: ask the human whether to go on, and write nothing until they say
 so. If the protection cannot be read at all (a 401 or a 403), say so the same way and ask.
 

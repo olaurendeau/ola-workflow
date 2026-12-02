@@ -3134,9 +3134,25 @@ gl_says "integrated mode warns that the agents can read the Terraform state" \
   "*\`The agents' GitLab account is a Developer: it can read this project's Terraform state, secrets included. If that state holds secrets, keep it in another project, or do not use integrated mode here.\`*"
 gl_says "discreet mode: a granular read-only token limited to the project, from setup base" \
   '*In `discreet` mode*fine-grained personal access token*read*"Terraform State"*`ola-workflow-tokens setup base`*'
+gl_says "github.com writes nothing: no key means GitHub" \
+  '*For `github.com`, write nothing*no key means GitHub*'
+gl_says "altssh.gitlab.com is read as gitlab.com, for the forge, glab and the protection path" \
+  '*`altssh.gitlab.com`*is `gitlab.com`*forge*glab*protection*'
+gl_says "a Developer entry (30) gives the warning" \
+  '*If any entry is 30, say:*`Developers can merge into <base_branch>.*'
+gl_says "a 404 is not read as open to Developers: the exact-name rule is all that was checked" \
+  '*A 404 does not say that*by its exact name*wildcard*by hand*Maintainers*'
 case $gl in
-  *"the human's glab login"*|*"your glab login"*) ko "workflow-init GitLab: the human's glab login is presented as the agents' identity" ;;
-  *) ok "workflow-init GitLab: the human's glab login is not the agents' identity" ;;
+  *'30, or the branch is not protected'*) ko "workflow-init GitLab: a 404 gives the Developers warning, though a wildcard rule also answers 404" ;;
+  *) ok "workflow-init GitLab: a 404 does not give the Developers warning" ;;
+esac
+gl_says "discreet mode: the agents never use glab's stored sign-in" \
+  "*they never use glab's stored sign-in*"
+# Whatever the skill says of glab's stored sign-in must be that refusal: a sentence that
+# had the agents use it (as the human's, or as theirs) is the identity mix-up this forbids.
+case $(printf '%s' "$gl" | sed "s/they never use glab's stored sign-in//g") in
+  *"stored sign-in"*|*"the human's glab login"*|*"your glab login"*) ko "workflow-init GitLab: glab's stored sign-in is presented as the agents' identity" ;;
+  *) ok "workflow-init GitLab: glab's stored sign-in is never the agents' identity" ;;
 esac
 case $gl in
   *'projects/:id'*|*'projects/:fullpath'*) ko "workflow-init GitLab: the protection is read through :id, which resolved nothing (M10)" ;;
