@@ -93,10 +93,12 @@ LIST="$PROJ/repository/commits/$SHA/statuses?name=agent-review&all=true&per_page
 R=21899033
 B=44160196
 
-# st <id> <state> <author id> <author username> [ref] → one entry of the list, as GitLab says it
+# st <id> <state> <author id> <author username> [ref] → one entry of the list, as GitLab says it,
+# in the pipeline PIPE (M07: an entry of the list has a pipeline_id)
+PIPE=555
 st() {
-  jq -nc --argjson i "$1" --arg s "$2" --argjson a "$3" --arg u "$4" --arg r "${5:-main}" --arg n "${NAME:-agent-review}" \
-    '{id:$i,name:$n,status:$s,ref:$r,author:{id:$a,username:$u,name:"Display \($u)"}}'
+  jq -nc --argjson i "$1" --arg s "$2" --argjson a "$3" --arg u "$4" --arg r "${5:-main}" --arg n "${NAME:-agent-review}" --argjson p "$PIPE" \
+    '{id:$i,name:$n,status:$s,ref:$r,pipeline_id:$p,author:{id:$a,username:$u,name:"Display \($u)"}}'
 }
 list() { # list <entry…> → the list as GitLab's answer, in the order given
   jq -sc '.' < <(printf '%s\n' "$@")
@@ -104,8 +106,14 @@ list() { # list <entry…> → the list as GitLab's answer, in the order given
 # the identity R says it is, and what the bot reads of the human
 self() { say rev-tok personal_access_tokens/self 200 "{\"id\":7,\"user_id\":$R,\"granular\":true,\"expires_at\":null}"; }
 human() { say base-tok "users/$R" 200 "{\"id\":$R,\"username\":\"human\",\"name\":\"The Human\"}"; }
-# jobs/<id>: 404 for an external status, 200 for a CI job
-external() { say base-tok "$PROJ/jobs/$1" 404 '404 Not found'; }
+# jobs/<id>: 404 for an external status, 200 for a CI job; and 404 too for a trigger job (a
+# bridge), which only the bridges of its pipeline give away
+BRIDGES="$PROJ/pipelines/$PIPE/bridges?per_page=100"
+external() { say base-tok "$PROJ/jobs/$1" 404 '404 Not found'; say base-tok "$BRIDGES" 200 '[]'; }
+bridge() { # bridge <id> → a trigger job of that id, in the pipeline PIPE
+  say base-tok "$PROJ/jobs/$1" 404 '404 Not found'
+  say base-tok "$BRIDGES" 200 "[{\"id\":$1,\"name\":\"agent-review\",\"status\":\"success\",\"downstream_pipeline\":{\"id\":9}}]"
+}
 cijob() { say base-tok "$PROJ/jobs/$1" 200 "{\"id\":$1,\"name\":\"agent-review\"}"; }
 
 run() { # run <command> <args…> → OUT and RC; standard error kept apart in ERR
@@ -218,7 +226,7 @@ review
 expect "GitLab does not name R: its id does" "success by user #$R" 0
 
 base
-say base-tok "$LIST" 200 '[{"id":200,"name":"agent-review","status":"success","ref":"main"}]'
+say base-tok "$LIST" 200 '[{"id":200,"name":"agent-review","status":"success","ref":"main","pipeline_id":555}]'
 external 200
 review
 expect "a status that names no author is nobody's: refused" "not by the review identity (unknown)" 1
@@ -243,6 +251,68 @@ say base-tok "$PROJ/jobs/100" 204 ''
 review
 check "GET jobs answers 204: neither a job nor an external status, unreadable (got '$OUT', exit $RC)" \
   "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+
+# --- a trigger job (a bridge) named like the status: GET jobs/<id> serves only the builds, so
+# it answers 404 as a status posted through the API does. Its pipeline's bridges tell them apart.
+base
+say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+bridge 100
+review
+expect "a trigger job named like the status, its author R: ci job named, exit 1" "ci job named agent-review" 1
+check "the bridges are read by the bot's token, 100 a page, from the status's pipeline" \
+  "$(grep -qxF "base-tok|gl.example.com|api --include $BRIDGES" "$WORK/glab.log" && echo 0 || echo 1)"
+check "...and no token is in any argument" "$([ ! -s "$WORK/glab.leak" ] && echo 0 || echo 1)"
+
+base
+say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+external 100
+say base-tok "$BRIDGES" 200 '[{"id":7,"name":"other"},{"id":8,"name":"agent-review"}]'
+review
+expect "a pipeline with other trigger jobs than the status: an external status, accepted" "success by human" 0
+
+base
+say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+say base-tok "$PROJ/jobs/100" 404 'x'
+review
+check "the bridges are not served (404): unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+for code in 401 403 500 204; do
+  base
+  say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+  external 100
+  say base-tok "$BRIDGES" "$code" '[]'
+  review
+  check "the bridges answer $code: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+done
+for body in '{"message":"not a list"}' '[1]' '[{"name":"x"}]' '[{"id":"100"}]' 'null'; do
+  base
+  say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+  external 100
+  say base-tok "$BRIDGES" 200 "$body"
+  review
+  check "the bridges are $body: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+done
+base
+say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+external 100
+entries=()
+for i in $(seq 1 100); do entries+=("{\"id\":$((i + 1000))}"); done
+say base-tok "$BRIDGES" 200 "$(list "${entries[@]}")"
+review
+check "a full page of 100 bridges, the status not among them: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+for pid in '"5;id"' '-3' '0' '1.5' 'null' 'absent'; do
+  base
+  if [ "$pid" = absent ]; then pf=''; else pf="\"pipeline_id\":$pid,"; fi
+  say base-tok "$LIST" 200 "[{\"id\":100,\"name\":\"agent-review\",\"status\":\"success\",$pf\"author\":{\"id\":21899033,\"username\":\"human\"}}]"
+  external 100
+  review
+  check "a pipeline_id of $pid: unreadable, exit 1, no bridge read (got '$OUT', exit $RC)" \
+    "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && ! grep -qs bridges "$WORK/glab.log" && echo 0 || echo 1)"
+done
+base
+say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
+cijob 100
+review
+check "a CI job (200): no bridge is read" "$(! grep -qs bridges "$WORK/glab.log" && echo 0 || echo 1)"
 
 # --- the page: 100 entries may be a part of the list, so nothing is chosen on it.
 base
@@ -308,7 +378,8 @@ forget review
 say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
 external 100
 review
-check "no review token kept: unreadable, exit 1, and no list read with anything (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+check "no review token kept: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+check "...and no list of statuses read with anything" "$(! grep -qs statuses "$WORK/glab.log" && echo 0 || echo 1)"
 base
 forget base
 say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
