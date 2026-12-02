@@ -26,11 +26,10 @@
 #     prints, never from its standard error, which carries a notice on every call.
 #   - A trigger job (a bridge) is listed with the statuses and written by whoever pushed, but
 #     the Jobs API does not serve it: `GET jobs/<id>` is a 404 for it as for a status posted
-#     through the API. So a 404 is read no further than this: the bridges of the status's own
-#     pipeline (`GET pipelines/<pipeline_id>/bridges`, a page of 100) are listed, and the
-#     status is external only if its id is not among them. A pipeline_id that is not a plain
-#     number, a bridges list that cannot be read, is not a list of a pipeline, or may have more
-#     behind it, is no answer.
+#     through the API. So a 404 is read no further: the bridges of the status's own pipeline
+#     (`GET pipelines/<pipeline_id>/bridges`, a page of 100) are listed, and the status is
+#     external only if its id is not among them. A pipeline_id that is not a plain number, a
+#     bridges list that cannot be read, is not a list, or may have more behind it: no answer.
 #
 # Every function prints one line and returns 0 when the answer is a good one; a line that
 # starts with `unreadable: ` says the question could not be answered, and is never an

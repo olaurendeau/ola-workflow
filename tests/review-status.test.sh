@@ -232,10 +232,11 @@ review
 expect "a status that names no author is nobody's: refused" "not by the review identity (unknown)" 1
 
 # --- the job, or the external status: read by the status line, the bot's token.
-for code in 401 403 500; do
+for answer in '401|x' '403|x' '500|x' '204|'; do
+  code=${answer%%|*}
   base
   say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
-  say base-tok "$PROJ/jobs/100" "$code" 'x'
+  say base-tok "$PROJ/jobs/100" "$code" "${answer#*|}"
   review
   check "GET jobs answers $code: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
 done
@@ -244,12 +245,6 @@ say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
 say_raw base-tok "$PROJ/jobs/100" 1 'connection refused'
 review
 check "GET jobs exits 1 with no state line: not an external status, unreadable (got '$OUT', exit $RC)" \
-  "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
-base
-say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
-say base-tok "$PROJ/jobs/100" 204 ''
-review
-check "GET jobs answers 204: neither a job nor an external status, unreadable (got '$OUT', exit $RC)" \
   "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
 
 # --- a trigger job (a bridge) named like the status: GET jobs/<id> serves only the builds, so
@@ -275,21 +270,13 @@ say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
 say base-tok "$PROJ/jobs/100" 404 'x'
 review
 check "the bridges are not served (404): unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
-for code in 401 403 500 204; do
+for answer in '401|[]' '403|[]' '500|[]' '204|[]' '200|{"message":"not a list"}' '200|[1]' '200|[{"name":"x"}]' '200|[{"id":"100"}]' '200|null'; do
   base
   say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
   external 100
-  say base-tok "$BRIDGES" "$code" '[]'
+  say base-tok "$BRIDGES" "${answer%%|*}" "${answer#*|}"
   review
-  check "the bridges answer $code: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
-done
-for body in '{"message":"not a list"}' '[1]' '[{"name":"x"}]' '[{"id":"100"}]' 'null'; do
-  base
-  say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
-  external 100
-  say base-tok "$BRIDGES" 200 "$body"
-  review
-  check "the bridges are $body: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
+  check "the bridges answer $answer: unreadable, exit 1 (got '$OUT', exit $RC)" "$([ "${OUT%%:*}" = unreadable ] && [ "$RC" = 1 ] && echo 0 || echo 1)"
 done
 base
 say base-tok "$LIST" 200 "$(list "$(st 100 success $R human)")"
