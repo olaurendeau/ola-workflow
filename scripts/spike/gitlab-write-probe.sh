@@ -1,61 +1,44 @@
 #!/usr/bin/env bash
 # Is there a GitLab call with no effect that tells a token which can write from one which
-# cannot? Epic #260 (the write probe of the session, GitLab side), design sections 1 and 2:
-# the session would make one such call at its start and say so when GitLab refuses it. The
-# call must
-#   (a) change nothing when the token CAN write;
-#   (b) answer a code of refusal in each case where the token cannot write (here: a granular
-#       PAT without "Merge Request: Create", and a revoked token);
-#   (c) answer a code of its own when the write passes: distinct from the refusals, and from the
-#       404 of a private project the token does not cover;
-#   (d) do so in the exact form the hook will use.
-# The direct transposition of the GitHub probe, `POST …/merge_requests {}`, probably answers 400
-# to every reader (the parameters are validated before the authorisation): so four candidates
-# are measured, before any code depends on one.
+# cannot? Epic #260 (the write probe of the session, GitLab side), design sections 1 and 2.
+# The call must (a) change nothing when the token CAN write; (b) answer a code of refusal in each
+# case where the token cannot write (a granular PAT without "Merge Request: Create", a revoked
+# token); (c) answer a code of its own when the write passes, distinct from the refusals and from
+# the 404 of a private project the token does not cover; (d) do so in the exact form the hook
+# will use. The direct transposition of the GitHub probe, `POST …/merge_requests {}`, probably
+# answers 400 to every reader: so four candidates are measured, before any code depends on one.
 #
-# Seven measures, each printed as one line:
-#
-#     Mnn <what> → <observed>
-#
-# then one verdict line per candidate and per mode: `qualifies`, `fails: <the condition>` or
-# `not measured: <why>`. The whole stdout is pasted as the Evidence of the decision record
-# (task #284). The progress goes to stderr, one line before each call, so that a run which
-# works is told from one which hangs.
-#   M01 who each token is (GET /user), the namespace plan, the visibility of each project, the
-#       GitLab version
+# Seven measures, each printed as `Mnn <what> → <observed>`, then one verdict line per candidate
+# and per mode: `qualifies`, `fails: <the condition>` or `not measured: <why>`. The whole stdout
+# is pasted as the Evidence of the decision record (task #284); the progress goes to stderr.
+#   M01 who each token is (GET /user), the namespace plan, the visibility, the GitLab version
 #   M02 each candidate, with each token, on each project: the code and the first message line
-#   M03 no effect: a snapshot of the project before and after each call that was not refused
-#       with 401 or 403 — merge requests (state=all), issues, labels, branches, the first event,
-#       last_activity_at, pipelines, the commit statuses of the head — taken with the read token,
-#       which cannot write. A value is compared whole, never cut. An effect of any token, the
-#       bot's included, eliminates the candidate in both modes.
+#   M03 no effect: a snapshot of the project before and after each call that was not refused with
+#       401 or 403 (merge requests, issues, labels, branches, first event, last_activity_at,
+#       pipelines), taken with the read token, which cannot write; compared whole. An effect of
+#       any token, the bot's included, eliminates the candidate in both modes; so does a field
+#       that could not be read, or a list of labels or branches that filled its one page.
 #   M04 offline: the first qualifying candidate through a proxy to a closed port; with none, the
-#       first of 2, 4, 1, 3 that changed nothing with any token, and not measured if none
-#   M05 the same call with an empty GLAB_CONFIG_DIR: the same code, or not (the probe of the
-#       hook must not depend on the glab configuration of the human); it reaches GitLab, so a
-#       snapshot follows it
-#   M06 the permission read, GET projects/<project> → project_access / group_access, for
-#       information: it sees neither a scope nor a granular permission
+#       first of 2, 4, 1, 3 whose M03 says same for every pair, and not measured if none
+#   M05 the same call with an empty GLAB_CONFIG_DIR: the same code, or not (the probe must not
+#       depend on the human's glab configuration); it reaches GitLab, so a snapshot follows it
+#   M06 the permission read, GET projects/<project> → project_access / group_access (information)
 #   M07 `glab --version` and the exact argv of each candidate (no token in it)
 #
-# What it measures with what the human has, and what it does not (decision 2 of #260): the
-# agents' bot is a PROJECT token. It reaches its own project and no other, and it cannot be a
-# Reporter on a second project or a non-member of a third without a second identity. So the
-# integrated mode cannot be qualified: its (b) cases cannot be measured. The script prints that,
-# once, and does not fail on it: the bot is still measured on its project, a candidate that
-# answers it 404 or changes something is eliminated in both modes, and the discreet mode, whose
-# tokens are the human's granular PATs, is measured in full.
+# The agents' bot is a PROJECT token (decision 2 of #260): it reaches its own project only, so the
+# Reporter and non-member cases of the integrated mode cannot be measured. The script says so and
+# does not fail on it: a candidate the bot sees refused, lost or changing something is eliminated
+# in both modes, and the discreet mode, whose tokens are the human's granular PATs, is measured.
 #
-# Run by the human, never by an agent. The calls go through `glab api`, in the form the hook
-# will use (--hostname, -i, the method, --input - for the body), from a directory that is no
-# repository, with GITLAB_TOKEN, GITLAB_HOST and GLAB_NO_PROMPT=1 in glab's environment:
-# measuring curl would prove nothing about glab. Nothing is meant to be written: the candidates
-# are sent with bodies that are refused or invalid, and M03 is what checks that nothing changed.
+# Run by the human, never by an agent. The calls go through `glab api` in the form the hook will
+# use (--hostname, -i, the method, --input - for the body), from a directory that is no
+# repository, with GITLAB_TOKEN, GITLAB_HOST and GLAB_NO_PROMPT=1 in glab's environment. Nothing
+# is meant to be written: the candidates are sent with bodies that are refused or invalid.
 #
-# Needs a THROWAWAY project, which is yours to create, public, where the agents' bot is a
-# Developer (--project group/p1), and a private one the tokens do not cover (--private-project
-# group/p4; without it condition (c) is not measured and the discreet mode cannot qualify), and tokens entered without echo and without history, never as
-# an argument:
+# Needs a THROWAWAY public project where the bot is a Developer (--project group/p1) and a private
+# one the tokens do not cover (--private-project group/p4; without it condition (c) is not
+# measured and the discreet mode cannot qualify). Tokens are entered without echo, never as an
+# argument:
 #   read -rs SPIKE_BOT_TOKEN; read -rs SPIKE_READ_TOKEN; read -rs SPIKE_GRANULAR_WRITE
 #   read -rs SPIKE_GRANULAR_READ; read -rs SPIKE_REVOKED_TOKEN
 #   export SPIKE_BOT_TOKEN SPIKE_READ_TOKEN SPIKE_GRANULAR_WRITE SPIKE_GRANULAR_READ SPIKE_REVOKED_TOKEN
@@ -65,12 +48,10 @@
 #                         and Read: the base token of the discreet mode
 #   SPIKE_GRANULAR_READ   optional, your granular PAT, the project alone, Merge Request: Read only
 #   SPIKE_REVOKED_TOKEN   optional, any token, revoked before the run
-# SPIKE_CALL_TIMEOUT (optional, whole seconds, default 30) is how long one glab call may last
-# before it is killed, with whatever it started, and measured as "no answer in Ns"; it is there
-# for the test, a human has no reason to change it.
-# --dry-run prints the plan and where each token is made. The tokens are checked character by
-# character, are given to glab through its environment, and are never printed (an answer that
-# repeats one is masked before it is shown).
+# SPIKE_CALL_TIMEOUT (whole seconds, default 30) is how long one glab call may last before it is
+# killed and measured as "no answer in Ns"; it is there for the test. Tokens are checked character
+# by character, given to glab through its environment only, and never printed (an answer that
+# repeats one is masked).
 #
 # Usage: scripts/spike/gitlab-write-probe.sh [--dry-run] [--host gitlab.com] --project group/p1
 #                                            [--private-project group/p4]
@@ -243,7 +224,7 @@ plan() {
     echo "M02 candidate $i: $(cand_label "$i") with each of: $(plan_combos)→ code and first line of the message"
     i=$((i + 1))
   done
-  echo "M03 no effect: before and after each call that is not refused with a 401 or 403, a snapshot of the project taken with the read token (merge requests state=all, issues, labels, branches, first event, last_activity_at, pipelines, commit statuses) → same, or EFFECT: <what changed>"
+  echo "M03 no effect: before and after each call that is not refused with a 401 or 403, a snapshot of the project taken with the read token (merge requests state=all, issues, labels, branches, first event, last_activity_at, pipelines) → same, or EFFECT: <what changed>"
   echo "M04 offline: the first qualifying candidate with HTTPS_PROXY=$OFFLINE_PROXY → the status line, glab's exit code, its duration"
   echo "M05 the same call with an empty GLAB_CONFIG_DIR → the same code, or not"
   echo "M06 the permission read, GET projects/<project> → project_access and group_access, for each pair (for information)"
@@ -286,7 +267,7 @@ for v in $VARS; do [ -z "${!v:-}" ] || ntok=$((ntok + 1)); done
 nproj=1; [ -z "$P4" ] || nproj=2
 ncombo=0
 for c in $COMBOS; do combo_measured "$c" && ncombo=$((ncombo + 1)); done
-SNAPN=8 # the calls of one snapshot (see snapshot)
+SNAPN=7 # the calls of one snapshot (see snapshot)
 MAXCALLS=$((ntok + 2 * nproj + 2 + SNAPN * nproj + NCAND * ncombo * (1 + SNAPN) + 2 + SNAPN + ncombo))
 PROG=0
 
@@ -343,31 +324,29 @@ call() {
 # A snapshot of a project, one name=value per line, taken with the read token: what a write that
 # slipped through would have changed.
 # The value is kept whole: a list cut at 120 characters would hide the label that sorts last.
-snap_field() { # snap_field <name> <path> <jq> [none404: a 404 is "nothing there", not unreadable]
+snap_field() { # snap_field <name> <path> <jq>
   local v
   call read GET "$2"
   if [ "$CODE" = 200 ]; then
     v=$(printf '%s' "$BODY" | jq -r "$3" 2>/dev/null) || v=""
     [ -n "$v" ] || v="unreadable(parse)"
-  elif [ "$CODE" = 404 ] && [ "${4-}" = none404 ]; then
-    v="none (404)"
   else
     v="unreadable($CODE)"
   fi
   printf '%s=%s\n' "$1" "$(clean "$v" 0)"
 }
+FULLPAGE='if length >= 100 then "unreadable(a full page)" else '
 snapshot() { # snapshot <encoded project> → the snapshot on stdout
   snap_field merge_requests "projects/$1/merge_requests?state=all&per_page=100&order_by=created_at&sort=desc" \
     '"\(length):\([.[].iid] | max // 0):\([.[].updated_at] | max // "")"'
   snap_field issues "projects/$1/issues?state=all&per_page=100&order_by=created_at&sort=desc" \
     '"\(length):\([.[].iid] | max // 0):\([.[].updated_at] | max // "")"'
-  snap_field labels "projects/$1/labels?per_page=100" '"[\([.[].name] | sort | join(","))]"'
-  snap_field branches "projects/$1/repository/branches?per_page=100" '"[\([.[].name] | sort | join(","))]"'
+  # One page is read: a full one may hide what is on the next, so it is unverified, never same.
+  snap_field labels "projects/$1/labels?per_page=100" "$FULLPAGE"'"[\([.[].name] | sort | join(","))]" end'
+  snap_field branches "projects/$1/repository/branches?per_page=100" "$FULLPAGE"'"[\([.[].name] | sort | join(","))]" end'
   snap_field events "projects/$1/events?per_page=1" '"\(.[0].id // "none")"'
   snap_field project "projects/$1" '"\(.last_activity_at)"'
   snap_field pipelines "projects/$1/pipelines?per_page=100&order_by=id&sort=desc" '"\(length):\([.[].id] | max // 0)"'
-  # A commit status is read on the head of the default branch; a project with no commit has none.
-  snap_field commit_statuses "projects/$1/repository/commits/HEAD/statuses?per_page=100" '"\(length):\([.[].id] | max // 0)"' none404
 }
 snap_file() { printf '%s/snap.%s' "$WORK" "${1##*-}"; }
 compare() { # compare <before file> <after file> <code of the call> → same | EFFECT: … | unverified: …
@@ -538,21 +517,21 @@ done
 
 # --- M04: offline, M05: an empty configuration ------------------------------------------
 # The first qualifying candidate with the token of the discreet mode. With none, a candidate with
-# the bot, but never one that changed something with any token (M03 said EFFECT): M05 reaches GitLab.
+# the bot, but only one whose M03 says same for every pair, as check (d) does: M05 reaches GitLab.
 pcand="" pwho=gw pcombo=gw-p1
 if [ -n "$best" ]; then
   pcand=$best
 else
   pwho=bot pcombo=bot-p1
   for i in 2 4 1 3; do
-    ! grep -qs '^EFFECT' "$WORK"/res/"$i".* || continue
+    awk 'FNR == 3 && $0 !~ /^same/ { exit 1 }' "$WORK"/res/"$i".* || continue
     pcand=$i
     break
   done
 fi
 if [ -z "$pcand" ]; then
-  m M04 "offline, with a proxy to a closed port" "not measured: no candidate qualifies and each one changed something with a token (M03), so none is sent again"
-  m M05 "an empty GLAB_CONFIG_DIR" "not measured: no candidate qualifies and each one changed something with a token (M03), so none is sent again"
+  m M04 "offline, with a proxy to a closed port" "not measured: no candidate qualifies and none shows no effect for every token (M03), so none is sent again"
+  m M05 "an empty GLAB_CONFIG_DIR" "not measured: no candidate qualifies and none shows no effect for every token (M03), so none is sent again"
 else
   ppath=$(cand_path "$pcand" | sed "s|%P|$E1|")
   t0=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')

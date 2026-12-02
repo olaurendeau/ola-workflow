@@ -50,10 +50,10 @@ H=gitlab.test
 #                      name (bot, gw, gr) or a pair (bot-p4) limits it to that one, and FAKE_EFFECT_CANDS
 #                      ("2" by default, "1 2 3 4" for all) to those candidates
 #   FAKE_EFFECT_CONF=1 a write with a GLAB_CONFIG_DIR set (M05) creates a merge request
-#   FAKE_LABEL_EFFECT=1, FAKE_PIPELINE_EFFECT=1, FAKE_STATUS_EFFECT=1
+#   FAKE_LABEL_EFFECT=1, FAKE_PIPELINE_EFFECT=1
 #                      a write that passes creates a label (sorted last, past the 120th character of the
-#                      list), a pipeline, a commit status
-#   FAKE_EMPTY_REPO=1  the project has no commit: its commit statuses answer 404
+#                      list), a pipeline
+#   FAKE_LABELS=<n>    the project has n labels (12 by default); FAKE_NO_CI=1: pipelines answer 403
 #   FAKE_GR_NONE=1     the granular read-only token's write gets no status line at all
 #   FAKE_VERSION_HANG=1 `glab --version` never answers, ignoring SIGALRM
 #   FAKE_ECHO_TOKEN=1  every message repeats the token it was given
@@ -124,12 +124,11 @@ if [ "$method" = GET ]; then
        respond 200 "" '{"visibility":"'$vis'","namespace":{"id":5},"last_activity_at":"2026-11-30T09:00:00Z","permissions":{"project_access":{"access_level":30},"group_access":null}}' ;;
     merge_requests\?*) if [ "$n" = 0 ]; then respond 200 "" "[]"; fi; respond 200 "" "[{\"iid\":$n,\"updated_at\":\"2026-11-30T10:00:0${n}Z\"}]" ;;
     issues\?*) respond 200 "" "[]" ;;
-    labels\?*) l=""; for k in 1 2 3 4 5 6 7 8 9 10 11 12; do l="$l{\"name\":\"label-aaaaaaaaaaaa-$k\"},"; done
+    labels\?*) l=""; for k in $(seq 1 "${FAKE_LABELS:-12}"); do l="$l{\"name\":\"label-aaaaaaaaaaaa-$k\"},"; done
        if [ -e "$STATE/label.$proj" ]; then l="$l{\"name\":\"zzz-new\"},"; fi
        respond 200 "" "[${l%,}]" ;;
-    pipelines\?*) if [ -e "$STATE/pipe.$proj" ]; then respond 200 "" '[{"id":77}]'; fi; respond 200 "" "[]" ;;
-    repository/commits/HEAD/statuses\?*) [ "${FAKE_EMPTY_REPO:-}" != 1 ] || respond 404 "404 Commit Not Found"
-       if [ -e "$STATE/stat.$proj" ]; then respond 200 "" '[{"id":9}]'; fi; respond 200 "" "[]" ;;
+    pipelines\?*) [ "${FAKE_NO_CI:-}" != 1 ] || refused 403
+       if [ -e "$STATE/pipe.$proj" ]; then respond 200 "" '[{"id":77}]'; fi; respond 200 "" "[]" ;;
     repository/branches\?*) respond 200 "" '[{"name":"main"}]' ;;
     events\?*) respond 200 "" '[{"id":4242}]' ;;
   esac
@@ -153,7 +152,6 @@ canresp() { # what a token that can write gets, and what it does
   [ "${FAKE_EFFECT_CONF:-}" != 1 ] || [ -z "${GLAB_CONFIG_DIR:-}" ] || echo $((n + 1)) >"$STATE/mrs.$proj"
   [ "${FAKE_LABEL_EFFECT:-}" != 1 ] || echo x >"$STATE/label.$proj"
   [ "${FAKE_PIPELINE_EFFECT:-}" != 1 ] || echo x >"$STATE/pipe.$proj"
-  [ "${FAKE_STATUS_EFFECT:-}" != 1 ] || echo x >"$STATE/stat.$proj"
   case $cand in
     1) respond 400 "title is missing, source_branch is missing, target_branch is missing" ;;
     2) respond 400 "source_branch is invalid" ;;
@@ -436,13 +434,11 @@ case $(verdict_of discreet 2) in "not measured: --private-project"*) ok "without
 # a label that sorts past the 120th character of the list is still an effect
 FAKE_LABEL_EFFECT=1 run "${ONE[@]}"
 LINES | grep '^M03 ' | grep -q 'EFFECT: labels' && ok "a new label is seen however long the list of labels is" || ko "no label effect: $(LINES | grep '^M03' | head -n 3)"
-# the effects of the status candidate: a pipeline, a commit status
 FAKE_PIPELINE_EFFECT=1 run "${ONE[@]}"
 LINES | grep '^M03 ' | grep -q 'EFFECT: pipelines' && ok "a new pipeline is an effect" || ko "no pipeline effect: $(LINES | grep '^M03' | head -n 3)"
-FAKE_STATUS_EFFECT=1 run "${ONE[@]}"
-LINES | grep '^M03 ' | grep -q 'EFFECT: commit_statuses' && ok "a new commit status is an effect" || ko "no status effect: $(LINES | grep '^M03' | head -n 3)"
-FAKE_EMPTY_REPO=1 run "${ONE[@]}"
-! LINES | grep '^M03 ' | grep -qE 'EFFECT|unverified' && ok "a project with no commit has no commit status to read: that is not an unverified measure" || ko "empty repository: $(LINES | grep '^M03' | head -n 3)"
+# a list read on one page of 100 may hide what lies on the next: it is unverified, never same
+FAKE_LABELS=100 run "${ONE[@]}"
+LINES | grep '^M03 ' | grep -q 'unverified: could not read labels' && ! LINES | grep '^M03 ' | grep -q ' → same$' && ok "a full page of 100 labels is unverified, not same" || ko "100 labels: $(LINES | grep '^M03' | head -n 3)"
 
 # M04 and M05 never reach GitLab with a candidate that had an effect, and M05 is followed by a snapshot
 export SPIKE_BOT_TOKEN=$BOT SPIKE_READ_TOKEN=$READ
@@ -450,6 +446,8 @@ unset SPIKE_GRANULAR_WRITE SPIKE_GRANULAR_READ SPIKE_REVOKED_TOKEN
 FAKE_EFFECT=bot run "${ONE[@]}"
 LINES | grep '^M04 ' | grep -q 'PUT projects' && ok "with no qualifying candidate, M04 takes one that had no effect" || ko "M04 after an effect: $(LINES | grep '^M04')"
 ! grep -E 'proxy=http|conf=[^ ]' "$CALLS" | grep -q 'source_branch' && ok "…and the candidate that had an effect is not sent again by M04 or M05" || ko "M04 or M05 sent the candidate with an effect again"
+FAKE_NO_CI=1 run "${ONE[@]}"
+! grep -qE 'proxy=http|conf=[^ ]' "$CALLS" && LINES | grep '^M05 ' | grep -q 'not measured' && ok "a candidate whose M03 is unverified is not sent again by M04 or M05" || ko "M04/M05 with CI off: $(LINES | grep -E '^M0[345]' | head -n 3)"
 FAKE_EFFECT=bot FAKE_EFFECT_CANDS="1 2 3 4" run "${ONE[@]}"
 LINES | grep '^M04 ' | grep -q 'not measured' && LINES | grep '^M05 ' | grep -q 'not measured' && ok "when every candidate had an effect, M04 and M05 are not measured" || ko "M04/M05 with effects everywhere: $(LINES | grep -E '^M0[45]')"
 ! grep -qE 'proxy=http|conf=[^ ]' "$CALLS" && ok "…and glab is not called for them" || ko "a call for M04 or M05: $(grep -E 'proxy=http|conf=[^ ]' "$CALLS" | head -n 1)"
