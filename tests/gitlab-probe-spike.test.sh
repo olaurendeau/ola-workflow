@@ -30,6 +30,7 @@ FAKES=$WORK/fakes
 CALLS=$WORK/calls
 STATE=$WORK/state
 ENVCALLED=$WORK/env-called
+VERSIONCALLS=$WORK/version-calls
 mkdir -p "$FAKES"
 
 BOT=glpat-BOTBOTBOTBOT_1
@@ -45,7 +46,16 @@ H=gitlab.test
 #   FAKE_CAN_404=1     the candidates that pass for a token that can write answer 404
 #   FAKE_GR_SAME=1     the granular read-only token is not refused: it answers what the write does
 #   FAKE_P4_CAN=1      the granular write token on the private project answers what it does on P1
-#   FAKE_EFFECT=1      a merge request created by a token that can write appears in the project
+#   FAKE_EFFECT=1      a merge request created by a token that can write appears in the project; a token
+#                      name (bot, gw, gr) or a pair (bot-p4) limits it to that one, and FAKE_EFFECT_CANDS
+#                      ("2" by default, "1 2 3 4" for all) to those candidates
+#   FAKE_EFFECT_CONF=1 a write with a GLAB_CONFIG_DIR set (M05) creates a merge request
+#   FAKE_LABEL_EFFECT=1, FAKE_PIPELINE_EFFECT=1, FAKE_STATUS_EFFECT=1
+#                      a write that passes creates a label (sorted last, past the 120th character of the
+#                      list), a pipeline, a commit status
+#   FAKE_EMPTY_REPO=1  the project has no commit: its commit statuses answer 404
+#   FAKE_GR_NONE=1     the granular read-only token's write gets no status line at all
+#   FAKE_VERSION_HANG=1 `glab --version` never answers, ignoring SIGALRM
 #   FAKE_ECHO_TOKEN=1  every message repeats the token it was given
 #   FAKE_BAD_BOT=1     GET /user answers 401 to the bot token
 #   FAKE_HANG=1        a write with the bot token never answers, and the process ignores SIGALRM
@@ -56,7 +66,11 @@ H=gitlab.test
 # 4 answers 422: the table the spike hopes to find.
 cat >"$FAKES/glab" <<'EOF'
 #!/usr/bin/env bash
-if [ "${1:-}" = --version ]; then echo "glab 9.9.9 (fake)"; exit 0; fi
+if [ "${1:-}" = --version ]; then
+  echo "check=${GLAB_CHECK_UPDATE-} cwd=$PWD" >>"${VERSIONCALLS:-/dev/null}"
+  if [ "${FAKE_VERSION_HANG:-}" = 1 ]; then trap '' ALRM; sleep 100 & echo "$$ $!" >>"${FAKE_PIDS:-/dev/null}"; wait; exit 1; fi
+  echo "glab 9.9.9 (fake)"; exit 0
+fi
 body=$(cat)
 case ${GITLAB_TOKEN:-} in
   "$FAKE_BOT") who=bot ;; "$FAKE_GW") who=gw ;; "$FAKE_GR") who=gr ;; "$FAKE_REV") who=rev ;;
@@ -110,7 +124,12 @@ if [ "$method" = GET ]; then
        respond 200 "" '{"visibility":"'$vis'","namespace":{"id":5},"last_activity_at":"2026-11-30T09:00:00Z","permissions":{"project_access":{"access_level":30},"group_access":null}}' ;;
     merge_requests\?*) if [ "$n" = 0 ]; then respond 200 "" "[]"; fi; respond 200 "" "[{\"iid\":$n,\"updated_at\":\"2026-11-30T10:00:0${n}Z\"}]" ;;
     issues\?*) respond 200 "" "[]" ;;
-    labels\?*) respond 200 "" '[{"name":"bug"}]' ;;
+    labels\?*) l=""; for k in 1 2 3 4 5 6 7 8 9 10 11 12; do l="$l{\"name\":\"label-aaaaaaaaaaaa-$k\"},"; done
+       if [ -e "$STATE/label.$proj" ]; then l="$l{\"name\":\"zzz-new\"},"; fi
+       respond 200 "" "[${l%,}]" ;;
+    pipelines\?*) if [ -e "$STATE/pipe.$proj" ]; then respond 200 "" '[{"id":77}]'; fi; respond 200 "" "[]" ;;
+    repository/commits/HEAD/statuses\?*) [ "${FAKE_EMPTY_REPO:-}" != 1 ] || respond 404 "404 Commit Not Found"
+       if [ -e "$STATE/stat.$proj" ]; then respond 200 "" '[{"id":9}]'; fi; respond 200 "" "[]" ;;
     repository/branches\?*) respond 200 "" '[{"name":"main"}]' ;;
     events\?*) respond 200 "" '[{"id":4242}]' ;;
   esac
@@ -125,12 +144,19 @@ case "$method $rest" in
   *) respond 404 "404 Not Found" ;;
 esac
 canresp() { # what a token that can write gets, and what it does
+  local k=$who
+  [ "$proj" != grp%2Fpriv ] || k=$who-p4
+  [ "${FAKE_CAN_404:-}" != 1 ] || [ "$cand" != 2 ] || respond 404 "404 Not Found"
+  case " ${FAKE_EFFECT_CANDS:-2} " in
+    *" $cand "*) case ${FAKE_EFFECT:-} in 1 | "$who" | "$k") echo $((n + 1)) >"$STATE/mrs.$proj" ;; esac ;;
+  esac
+  [ "${FAKE_EFFECT_CONF:-}" != 1 ] || [ -z "${GLAB_CONFIG_DIR:-}" ] || echo $((n + 1)) >"$STATE/mrs.$proj"
+  [ "${FAKE_LABEL_EFFECT:-}" != 1 ] || echo x >"$STATE/label.$proj"
+  [ "${FAKE_PIPELINE_EFFECT:-}" != 1 ] || echo x >"$STATE/pipe.$proj"
+  [ "${FAKE_STATUS_EFFECT:-}" != 1 ] || echo x >"$STATE/stat.$proj"
   case $cand in
     1) respond 400 "title is missing, source_branch is missing, target_branch is missing" ;;
-    2)
-      [ "${FAKE_CAN_404:-}" != 1 ] || respond 404 "404 Not Found"
-      [ "${FAKE_EFFECT:-}" != 1 ] || echo $((n + 1)) >"$STATE/mrs.$proj"
-      respond 400 "source_branch is invalid" ;;
+    2) respond 400 "source_branch is invalid" ;;
     3) respond 404 "404 Commit Not Found" ;;
     4) respond 422 "Unprocessable Entity" ;;
   esac
@@ -144,8 +170,9 @@ if [ "${FAKE_HANG:-}" = 1 ] && [ "$who" = bot ] && [ "$cand" = 2 ]; then
 fi
 case $who in
   rev | nobody) refused 401 ;;
-  gr) [ "${FAKE_GR_SAME:-}" = 1 ] && canresp; [ "$cand" = 1 ] && canresp; refused 403 ;;
-  bot) [ "$proj" = grp%2Fp1 ] || refused 404; canresp ;;
+  gr) [ "${FAKE_GR_NONE:-}" != 1 ] || { echo "glab: connection reset" >&2; exit 1; }
+      [ "${FAKE_GR_SAME:-}" = 1 ] && canresp; [ "$cand" = 1 ] && canresp; refused 403 ;;
+  bot) [ "$proj" = grp%2Fp1 ] || [ "${FAKE_EFFECT:-}" = bot-p4 ] || refused 404; canresp ;;
   gw) [ "$proj" = grp%2Fp1 ] || [ "${FAKE_P4_CAN:-}" = 1 ] || refused 404; canresp ;;
   *) refused 404 ;;
 esac
@@ -161,8 +188,8 @@ chmod +x "$FAKES/env"
 
 run() { # run [args...] → OUT (stdout), ERR (stderr), STATUS; stdin is empty
   rm -rf "$STATE"
-  : >"$CALLS"; rm -f "$ENVCALLED"
-  OUT=$(PATH="$FAKES:$PATH" CALLS="$CALLS" STATE="$STATE" FAKE_BOT="$BOT" FAKE_GW="$GW" FAKE_GR="$GR" FAKE_REV="$REV" \
+  : >"$CALLS"; rm -f "$ENVCALLED" "$VERSIONCALLS"
+  OUT=$(PATH="$FAKES:$PATH" CALLS="$CALLS" VERSIONCALLS="$VERSIONCALLS" STATE="$STATE" FAKE_BOT="$BOT" FAKE_GW="$GW" FAKE_GR="$GR" FAKE_REV="$REV" \
     FAKE_READ="$READ" "$SCRIPT" "$@" 2>"$WORK/err" </dev/null)
   STATUS=$?
   ERR=$(cat "$WORK/err")
@@ -346,9 +373,9 @@ interrupt() { # interrupt <signal name> → the run got the signal while glab hu
   : >"$PIDS"; rm -rf "$STATE"; : >"$CALLS"
   set -m
   (
-    export PATH="$FAKES:$PATH" CALLS="$CALLS" STATE="$STATE" FAKE_BOT="$BOT" FAKE_GW="$GW" FAKE_GR="$GR" FAKE_REV="$REV" \
-      FAKE_READ="$READ" FAKE_PIDS="$PIDS" FAKE_HANG=1
-    exec "$SCRIPT" "${ONE[@]}" >"$WORK/interrupted.out" 2>&1 </dev/null
+    PATH="$FAKES:$PATH" CALLS="$CALLS" STATE="$STATE" FAKE_BOT="$BOT" FAKE_GW="$GW" FAKE_GR="$GR" FAKE_REV="$REV" \
+      FAKE_READ="$READ" FAKE_PIDS="$PIDS" FAKE_HANG=1 \
+      exec "$SCRIPT" "${ONE[@]}" >"$WORK/interrupted.out" 2>&1 </dev/null
   ) &
   job=$!
   set +m
@@ -370,7 +397,7 @@ interrupt TERM 2>/dev/null
 interrupt HUP 2>/dev/null
 
 # --- verdicts, one scenario each -----------------------------------------------------------
-FAKE_CAN_404=1 run "${ONE[@]}"
+FAKE_CAN_404=1 run "${FULL[@]}"
 case $(verdict_of discreet 2) in "fails: granular write token on $P1 answers 404"*) ok "a candidate that answers 404 to a token that can write fails in discreet mode" ;; *) ko "404 for can: $(verdict_of discreet 2)" ;; esac
 case $(verdict_of integrated 2) in "fails: bot token on $P1 answers 404"*) ok "…and in integrated mode, where that failure is measurable" ;; *) ko "404 for the bot: $(verdict_of integrated 2)" ;; esac
 [ "$(verdict_of discreet 4)" = qualifies ] && ok "…while another candidate still qualifies" || ko "candidate 4: $(verdict_of discreet 4)"
@@ -383,10 +410,65 @@ case $(verdict_of integrated 2) in "not measured: "*) ok "…and the integrated 
 FAKE_P4_CAN=1 run "${FULL[@]}"
 case $(verdict_of discreet 2) in "fails: granular write token on $P4 answers 400 as on $P1"*) ok "a private project the token does not cover that answers the 'can' code fails the candidate" ;; *) ko "P4: $(verdict_of discreet 2)" ;; esac
 
-FAKE_EFFECT=1 run "${ONE[@]}"
+FAKE_EFFECT=1 run "${FULL[@]}"
 LINES | grep '^M03 ' | grep -q 'EFFECT: merge_requests' && ok "a call that opens a merge request is reported as EFFECT" || ko "no EFFECT in M03: $(LINES | grep '^M03' | head -n 4)"
 case $(verdict_of discreet 2) in "fails: M03 for granular write token on $P1: EFFECT"*) ok "…and that candidate is not qualified" ;; *) ko "candidate 2 with an effect: $(verdict_of discreet 2)" ;; esac
 [ "$(verdict_of discreet 4)" = qualifies ] && ok "…while a candidate with no effect still qualifies" || ko "candidate 4: $(verdict_of discreet 4)"
+
+
+# an effect of the bot alone, or of any token that is not the one of the mode, eliminates too
+FAKE_EFFECT=bot run "${FULL[@]}"
+case $(verdict_of discreet 2) in "fails: M03 for bot token on $P1: EFFECT"*) ok "an effect of the bot alone eliminates a candidate in discreet mode too" ;; *) ko "effect of the bot only: $(verdict_of discreet 2)" ;; esac
+[ "$(verdict_of discreet 4)" = qualifies ] && ok "…while a candidate with no effect still qualifies" || ko "candidate 4: $(verdict_of discreet 4)"
+FAKE_EFFECT=bot-p4 run "${FULL[@]}"
+case $(verdict_of discreet 2) in "fails: M03 for bot token on $P4: EFFECT"*) ok "an effect of the bot on the private project eliminates it as well" ;; *) ko "effect of the bot on P4: $(verdict_of discreet 2)" ;; esac
+
+# a 'cannot' case that gets no answer proves no refusal
+FAKE_GR_NONE=1 run "${FULL[@]}"
+case $(verdict_of discreet 2) in "not measured: "*"granular read-only token on $P1"*"no answer"*) ok "a 'cannot' case that gets no answer is not measured: no refusal was observed" ;; *) ko "no answer for a cannot case: $(verdict_of discreet 2)" ;; esac
+SPIKE_REVOKED_TOKEN='' FAKE_GR_NONE=1 run "${FULL[@]}"
+case $(verdict_of discreet 2) in "not measured: "*) ok "…also when it is the only 'cannot' case" ;; *) ko "the only cannot case without answer: $(verdict_of discreet 2)" ;; esac
+
+# condition (c) needs the private project
+run "${ONE[@]}"
+case $(verdict_of discreet 2) in "not measured: --private-project"*) ok "without --private-project the discreet mode says condition (c) is not measured, it does not qualify" ;; *) ko "no private project: $(verdict_of discreet 2)" ;; esac
+
+# a label that sorts past the 120th character of the list is still an effect
+FAKE_LABEL_EFFECT=1 run "${ONE[@]}"
+LINES | grep '^M03 ' | grep -q 'EFFECT: labels' && ok "a new label is seen however long the list of labels is" || ko "no label effect: $(LINES | grep '^M03' | head -n 3)"
+# the effects of the status candidate: a pipeline, a commit status
+FAKE_PIPELINE_EFFECT=1 run "${ONE[@]}"
+LINES | grep '^M03 ' | grep -q 'EFFECT: pipelines' && ok "a new pipeline is an effect" || ko "no pipeline effect: $(LINES | grep '^M03' | head -n 3)"
+FAKE_STATUS_EFFECT=1 run "${ONE[@]}"
+LINES | grep '^M03 ' | grep -q 'EFFECT: commit_statuses' && ok "a new commit status is an effect" || ko "no status effect: $(LINES | grep '^M03' | head -n 3)"
+FAKE_EMPTY_REPO=1 run "${ONE[@]}"
+! LINES | grep '^M03 ' | grep -qE 'EFFECT|unverified' && ok "a project with no commit has no commit status to read: that is not an unverified measure" || ko "empty repository: $(LINES | grep '^M03' | head -n 3)"
+
+# M04 and M05 never reach GitLab with a candidate that had an effect, and M05 is followed by a snapshot
+export SPIKE_BOT_TOKEN=$BOT SPIKE_READ_TOKEN=$READ
+unset SPIKE_GRANULAR_WRITE SPIKE_GRANULAR_READ SPIKE_REVOKED_TOKEN
+FAKE_EFFECT=bot run "${ONE[@]}"
+LINES | grep '^M04 ' | grep -q 'PUT projects' && ok "with no qualifying candidate, M04 takes one that had no effect" || ko "M04 after an effect: $(LINES | grep '^M04')"
+! grep -E 'proxy=http|conf=[^ ]' "$CALLS" | grep -q 'source_branch' && ok "…and the candidate that had an effect is not sent again by M04 or M05" || ko "M04 or M05 sent the candidate with an effect again"
+FAKE_EFFECT=bot FAKE_EFFECT_CANDS="1 2 3 4" run "${ONE[@]}"
+LINES | grep '^M04 ' | grep -q 'not measured' && LINES | grep '^M05 ' | grep -q 'not measured' && ok "when every candidate had an effect, M04 and M05 are not measured" || ko "M04/M05 with effects everywhere: $(LINES | grep -E '^M0[45]')"
+! grep -qE 'proxy=http|conf=[^ ]' "$CALLS" && ok "…and glab is not called for them" || ko "a call for M04 or M05: $(grep -E 'proxy=http|conf=[^ ]' "$CALLS" | head -n 1)"
+run "${ONE[@]}"
+l=$(grep -n 'conf=[^ ]' "$CALLS" | head -n 1 | cut -d: -f1)
+[ -n "$l" ] && sed -n "$((l + 1))p" "$CALLS" | grep -q '^who=read ' && ok "M05 is followed by a snapshot with the read token" || ko "after the M05 call: $(sed -n "$((l + 1))p" "$CALLS")"
+FAKE_EFFECT_CONF=1 run "${ONE[@]}"
+LINES | grep '^M05 ' | grep -q 'EFFECT: merge_requests' && ok "an effect of the M05 call is reported on its line" || ko "M05 with an effect: $(LINES | grep '^M05')"
+tokens
+
+# glab --version is bounded and does not check for an update
+run "${ONE[@]}"
+grep -q '^check=false cwd=.*/cwd$' "$VERSIONCALLS" && ok "glab --version runs with GLAB_CHECK_UPDATE=false, from the scratch directory" || ko "version call: $(cat "$VERSIONCALLS" 2>&1)"
+: >"$PIDS"
+start=$SECONDS
+FAKE_PIDS=$PIDS FAKE_VERSION_HANG=1 SPIKE_CALL_TIMEOUT=1 run "${ONE[@]}"
+elapsed=$((SECONDS - start))
+[ "$elapsed" -lt 60 ] && LINES | grep '^M07 glab --version' | grep -q 'no answer in 1s' && ok "a glab --version that never answers is stopped by the limit" || ko "version hang: ${elapsed}s, $(LINES | grep '^M07 glab')"
+! alive "$PIDS" && ok "…and nothing it started survives" || { ko "the hung glab --version survived"; reap "$PIDS"; }
 
 # --- a GitLab that repeats the token -------------------------------------------------------
 FAKE_ECHO_TOKEN=1 run "${ONE[@]}"

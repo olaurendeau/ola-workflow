@@ -26,10 +26,14 @@
 #   M02 each candidate, with each token, on each project: the code and the first message line
 #   M03 no effect: a snapshot of the project before and after each call that was not refused
 #       with 401 or 403 — merge requests (state=all), issues, labels, branches, the first event,
-#       last_activity_at — taken with the read token, which cannot write
-#   M04 offline: the first qualifying candidate through a proxy to a closed port
+#       last_activity_at, pipelines, the commit statuses of the head — taken with the read token,
+#       which cannot write. A value is compared whole, never cut. An effect of any token, the
+#       bot's included, eliminates the candidate in both modes.
+#   M04 offline: the first qualifying candidate through a proxy to a closed port; with none, the
+#       first of 2, 4, 1, 3 that changed nothing with any token, and not measured if none
 #   M05 the same call with an empty GLAB_CONFIG_DIR: the same code, or not (the probe of the
-#       hook must not depend on the glab configuration of the human)
+#       hook must not depend on the glab configuration of the human); it reaches GitLab, so a
+#       snapshot follows it
 #   M06 the permission read, GET projects/<project> → project_access / group_access, for
 #       information: it sees neither a scope nor a granular permission
 #   M07 `glab --version` and the exact argv of each candidate (no token in it)
@@ -49,8 +53,8 @@
 # are sent with bodies that are refused or invalid, and M03 is what checks that nothing changed.
 #
 # Needs a THROWAWAY project, which is yours to create, public, where the agents' bot is a
-# Developer (--project group/p1), and optionally a private one the tokens do not cover
-# (--private-project group/p4), and tokens entered without echo and without history, never as
+# Developer (--project group/p1), and a private one the tokens do not cover (--private-project
+# group/p4; without it condition (c) is not measured and the discreet mode cannot qualify), and tokens entered without echo and without history, never as
 # an argument:
 #   read -rs SPIKE_BOT_TOKEN; read -rs SPIKE_READ_TOKEN; read -rs SPIKE_GRANULAR_WRITE
 #   read -rs SPIKE_GRANULAR_READ; read -rs SPIKE_REVOKED_TOKEN
@@ -222,14 +226,14 @@ scrub() { # scrub <text> → SCRUBBED (a variable, not a substitution: a call is
 }
 say() { scrub "$*"; printf '%s\n' "$SCRUBBED"; }
 m() { say "$1 $2 → $3"; }
-clean() { # one line of what GitLab or glab said: no control character, no token, 120 characters
-  local s=${1%%$'\n'*}
+clean() { # clean <text> [max] → one line of what GitLab or glab said: no control character, no token, max characters (120; 0 is no limit)
+  local s=${1%%$'\n'*} max=${2:-120}
   s=${s//[[:cntrl:]]/}
   scrub "$s"
-  printf '%s' "${SCRUBBED:0:120}"
+  if [ "$max" = 0 ]; then printf '%s' "$SCRUBBED"; else printf '%s' "${SCRUBBED:0:max}"; fi
 }
 
-plan_combos() { local c out=""; for c in $COMBOS; do combo_planned "$c" && out="$out[$(combo_text "$c")] "; done; printf '%s' "$out"; }
+plan_combos() { local c out=""; for c in $COMBOS; do combo_planned "$c" && out="${out}[$(combo_text "$c")] "; done; printf '%s' "$out"; }
 combo_planned() { case $1 in *-p4) [ -n "$P4" ] ;; *) return 0 ;; esac; }
 plan() {
   echo "Host $HOST. Throwaway projects it would touch: $P1 (public, where the bot is a Developer)$([ -z "$P4" ] || printf ', %s (private, not covered by the tokens)' "$P4")."
@@ -239,12 +243,12 @@ plan() {
     echo "M02 candidate $i: $(cand_label "$i") with each of: $(plan_combos)→ code and first line of the message"
     i=$((i + 1))
   done
-  echo "M03 no effect: before and after each call that is not refused with a 401 or 403, a snapshot of the project taken with the read token (merge requests state=all, issues, labels, branches, first event, last_activity_at) → same, or EFFECT: <what changed>"
+  echo "M03 no effect: before and after each call that is not refused with a 401 or 403, a snapshot of the project taken with the read token (merge requests state=all, issues, labels, branches, first event, last_activity_at, pipelines, commit statuses) → same, or EFFECT: <what changed>"
   echo "M04 offline: the first qualifying candidate with HTTPS_PROXY=$OFFLINE_PROXY → the status line, glab's exit code, its duration"
   echo "M05 the same call with an empty GLAB_CONFIG_DIR → the same code, or not"
   echo "M06 the permission read, GET projects/<project> → project_access and group_access, for each pair (for information)"
   echo "M07 glab --version and the argv of each candidate: $(cand_argv 1) …"
-  [ -n "$P4" ] || echo "Without --private-project: the pairs on the private project are not measured."
+  [ -n "$P4" ] || echo "Without --private-project: the pairs on the private project are not measured, and the discreet mode cannot qualify (condition (c))."
   echo "Then one verdict per candidate and per mode: qualifies, fails: <condition>, or not measured: <why>."
   echo "$INTEGRATED_NOTE"
   echo "$NOT_MEASURED"
@@ -282,7 +286,8 @@ for v in $VARS; do [ -z "${!v:-}" ] || ntok=$((ntok + 1)); done
 nproj=1; [ -z "$P4" ] || nproj=2
 ncombo=0
 for c in $COMBOS; do combo_measured "$c" && ncombo=$((ncombo + 1)); done
-MAXCALLS=$((ntok + 2 * nproj + 2 + 6 * nproj + NCAND * ncombo * 7 + 2 + ncombo))
+SNAPN=8 # the calls of one snapshot (see snapshot)
+MAXCALLS=$((ntok + 2 * nproj + 2 + SNAPN * nproj + NCAND * ncombo * (1 + SNAPN) + 2 + SNAPN + ncombo))
 PROG=0
 
 say "Host $HOST. Projects this run touches: $P1 (public, the bot is a Developer)$([ -z "$P4" ] || printf ', %s (private, not covered by the tokens)' "$P4")."
@@ -337,16 +342,19 @@ call() {
 
 # A snapshot of a project, one name=value per line, taken with the read token: what a write that
 # slipped through would have changed.
-snap_field() { # snap_field <name> <path> <jq>
+# The value is kept whole: a list cut at 120 characters would hide the label that sorts last.
+snap_field() { # snap_field <name> <path> <jq> [none404: a 404 is "nothing there", not unreadable]
   local v
   call read GET "$2"
   if [ "$CODE" = 200 ]; then
     v=$(printf '%s' "$BODY" | jq -r "$3" 2>/dev/null) || v=""
     [ -n "$v" ] || v="unreadable(parse)"
+  elif [ "$CODE" = 404 ] && [ "${4-}" = none404 ]; then
+    v="none (404)"
   else
     v="unreadable($CODE)"
   fi
-  printf '%s=%s\n' "$1" "$(clean "$v")"
+  printf '%s=%s\n' "$1" "$(clean "$v" 0)"
 }
 snapshot() { # snapshot <encoded project> → the snapshot on stdout
   snap_field merge_requests "projects/$1/merge_requests?state=all&per_page=100&order_by=created_at&sort=desc" \
@@ -357,6 +365,9 @@ snapshot() { # snapshot <encoded project> → the snapshot on stdout
   snap_field branches "projects/$1/repository/branches?per_page=100" '"[\([.[].name] | sort | join(","))]"'
   snap_field events "projects/$1/events?per_page=1" '"\(.[0].id // "none")"'
   snap_field project "projects/$1" '"\(.last_activity_at)"'
+  snap_field pipelines "projects/$1/pipelines?per_page=100&order_by=id&sort=desc" '"\(length):\([.[].id] | max // 0)"'
+  # A commit status is read on the head of the default branch; a project with no commit has none.
+  snap_field commit_statuses "projects/$1/repository/commits/HEAD/statuses?per_page=100" '"\(length):\([.[].id] | max // 0)"' none404
 }
 snap_file() { printf '%s/snap.%s' "$WORK" "${1##*-}"; }
 compare() { # compare <before file> <after file> <code of the call> → same | EFFECT: … | unverified: …
@@ -372,12 +383,22 @@ compare() { # compare <before file> <after file> <code of the call> → same | E
     a=$(grep -m1 "^$name=" "$2")
     a=${a#*=}
     case $b$a in *unreadable*) unread="$unread $name"; continue ;; esac
-    [ "$a" = "$b" ] || changed="$changed $name ($b → $a)"
+    [ "$a" = "$b" ] || changed="$changed $name (${b:0:120} → ${a:0:120})"
   done <"$1"
   if [ -n "$changed" ]; then echo "EFFECT:$changed"
   elif [ -n "$unread" ]; then echo "unverified: could not read$unread before or after"
   else echo same
   fi
+}
+
+effect_of() { # effect_of <combo> <code of the call> → EFFECT_TEXT: what the call changed, the snapshot of the project being moved on
+  case $2 in
+    401 | 403) EFFECT_TEXT="same (refused with $2)" ;;
+    *)
+      snapshot "$(combo_enc "$1")" >"$WORK/after"
+      EFFECT_TEXT=$(compare "$(snap_file "$1")" "$WORK/after" "$2")
+      cp "$WORK/after" "$(snap_file "$1")" ;;
+  esac
 }
 
 # --- M01: who each token is ------------------------------------------------------------
@@ -439,14 +460,8 @@ while [ "$i" -le "$NCAND" ]; do
     path=$(cand_path "$i" | sed "s|%P|$(combo_enc "$c")|")
     call "$(combo_who "$c")" "$(cand_method "$i")" "$path" "$(cand_body "$i")"
     code=$CODE msg=$MSG
-    case $code in
-      401 | 403) effect="same (refused with $code)" ;;
-      *)
-        snapshot "$(combo_enc "$c")" >"$WORK/after"
-        effect=$(compare "$(snap_file "$c")" "$WORK/after" "$code")
-        cp "$WORK/after" "$(snap_file "$c")" ;;
-    esac
-    printf '%s\n%s\n%s\n' "$code" "$msg" "$effect" >"$WORK/res/$i.$c"
+    effect_of "$c" "$code"
+    printf '%s\n%s\n%s\n' "$code" "$msg" "$EFFECT_TEXT" >"$WORK/res/$i.$c"
   done
   i=$((i + 1))
 done
@@ -471,7 +486,7 @@ done
 
 # --- the verdicts (computed now, printed after M04 to M07) -----------------------------
 verdict() { # verdict <mode> <cand> → qualifies | fails: <condition> | not measured: <why>
-  local mode=$1 i=$2 can code c cc any=0
+  local mode=$1 i=$2 can code c cc k silent any=0
   can=$(mode_can "$mode")
   combo_measured "$can" || { echo "not measured: SPIKE_GRANULAR_WRITE not given"; return; }
   code=$(res "$i" "$can" 1)
@@ -480,20 +495,32 @@ verdict() { # verdict <mode> <cand> → qualifies | fails: <condition> | not mea
   if [ "$any" = 0 ] && [ "$mode" = discreet ]; then
     echo "not measured: no case where a token cannot write (give SPIKE_GRANULAR_READ or SPIKE_REVOKED_TOKEN)"; return
   fi
+  silent=""
   for c in $(mode_cannot "$mode"); do
     combo_measured "$c" || continue
-    [ "$(res "$i" "$c" 1)" != "$code" ] || { echo "fails: $(combo_text "$c") answers $code as the $(mode_noun "$mode") does"; return; }
+    k=$(res "$i" "$c" 1)
+    [ "$k" != "$code" ] || { echo "fails: $(combo_text "$c") answers $code as the $(mode_noun "$mode") does"; return; }
+    case $k in none | '') silent="$silent${silent:+, }$(combo_text "$c")" ;; esac
   done
   cc=$(mode_p4 "$mode")
   if combo_measured "$cc" && [ "$(res "$i" "$cc" 1)" = "$code" ]; then
     echo "fails: $(combo_text "$cc") answers $code as on $P1"; return
   fi
-  for c in $can $(mode_cannot "$mode") $cc; do
+  # (d) no effect: whoever made the call, in both modes (the mode's own tokens first, then every pair measured)
+  for c in $can $(mode_cannot "$mode") $cc $COMBOS; do
     combo_measured "$c" || continue
     case $(res "$i" "$c" 3) in same*) ;; *) echo "fails: M03 for $(combo_text "$c"): $(res "$i" "$c" 3)"; return ;; esac
   done
+  if [ -n "$silent" ]; then
+    echo "not measured: $silent got no answer, so no refusal was observed there"
+    return
+  fi
   if [ "$mode" = integrated ]; then
     echo "not measured: the Reporter and non-member cases need a user other than the project's bot (decision 2 of #260)"
+    return
+  fi
+  if [ -z "$P4" ]; then
+    echo "not measured: --private-project not given, so condition (c), a code of its own next to the 404 of a private project the token does not cover, was not measured"
     return
   fi
   echo qualifies
@@ -510,19 +537,38 @@ for mode in integrated discreet; do
 done
 
 # --- M04: offline, M05: an empty configuration ------------------------------------------
-if [ -n "$best" ]; then pwho=gw pcombo=gw-p1 pcand=$best; else pwho=bot pcombo=bot-p1 pcand=2; fi
-ppath=$(cand_path "$pcand" | sed "s|%P|$E1|")
-t0=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
-call "$pwho" "$(cand_method "$pcand")" "$ppath" "$(cand_body "$pcand")" "$OFFLINE_PROXY"
-t1=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
-secs=$(perl -e 'printf "%.2f", $ARGV[1] - $ARGV[0]' "$t0" "$t1")
-m M04 "$(cand_label "$pcand") on $P1 with $(who_label "$pwho") and HTTPS_PROXY=$OFFLINE_PROXY" "status line: $CODE; exit $RC; ${secs}s; what glab says: \"$MSG\""
-usual=$(res "$pcand" "$pcombo" 1)
-call "$pwho" "$(cand_method "$pcand")" "$ppath" "$(cand_body "$pcand")" "" "$WORK/emptyconf"
-if [ "$CODE" = "$usual" ]; then
-  m M05 "$(cand_label "$pcand") on $P1 with $(who_label "$pwho") and an empty GLAB_CONFIG_DIR" "same code as with the usual configuration ($CODE)"
+# The first qualifying candidate with the token of the discreet mode. With none, a candidate with
+# the bot, but never one that changed something with any token (M03 said EFFECT): M05 reaches GitLab.
+pcand="" pwho=gw pcombo=gw-p1
+if [ -n "$best" ]; then
+  pcand=$best
 else
-  m M05 "$(cand_label "$pcand") on $P1 with $(who_label "$pwho") and an empty GLAB_CONFIG_DIR" "a different code: $CODE, against $usual with the usual configuration"
+  pwho=bot pcombo=bot-p1
+  for i in 2 4 1 3; do
+    ! grep -qs '^EFFECT' "$WORK"/res/"$i".* || continue
+    pcand=$i
+    break
+  done
+fi
+if [ -z "$pcand" ]; then
+  m M04 "offline, with a proxy to a closed port" "not measured: no candidate qualifies and each one changed something with a token (M03), so none is sent again"
+  m M05 "an empty GLAB_CONFIG_DIR" "not measured: no candidate qualifies and each one changed something with a token (M03), so none is sent again"
+else
+  ppath=$(cand_path "$pcand" | sed "s|%P|$E1|")
+  t0=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+  call "$pwho" "$(cand_method "$pcand")" "$ppath" "$(cand_body "$pcand")" "$OFFLINE_PROXY"
+  t1=$(perl -MTime::HiRes=time -e 'printf "%.3f", time')
+  secs=$(perl -e 'printf "%.2f", $ARGV[1] - $ARGV[0]' "$t0" "$t1")
+  m M04 "$(cand_label "$pcand") on $P1 with $(who_label "$pwho") and HTTPS_PROXY=$OFFLINE_PROXY" "status line: $CODE; exit $RC; ${secs}s; what glab says: \"$MSG\""
+  usual=$(res "$pcand" "$pcombo" 1)
+  call "$pwho" "$(cand_method "$pcand")" "$ppath" "$(cand_body "$pcand")" "" "$WORK/emptyconf"
+  code5=$CODE
+  effect_of "$pcombo" "$code5" # M05 reaches GitLab: a snapshot follows it, like every call
+  if [ "$code5" = "$usual" ]; then
+    m M05 "$(cand_label "$pcand") on $P1 with $(who_label "$pwho") and an empty GLAB_CONFIG_DIR" "same code as with the usual configuration ($code5); M03: $EFFECT_TEXT"
+  else
+    m M05 "$(cand_label "$pcand") on $P1 with $(who_label "$pwho") and an empty GLAB_CONFIG_DIR" "a different code: $code5, against $usual with the usual configuration; M03: $EFFECT_TEXT"
+  fi
 fi
 
 # --- M06: the permission read ------------------------------------------------------------
@@ -538,7 +584,14 @@ for c in $COMBOS; do
 done
 
 # --- M07: versions and argv --------------------------------------------------------------
-m M07 "glab --version" "$(glab --version 2>&1 | head -n 1 | LC_ALL=C tr -d '\000-\037\177')"
+# bounded like every call, and told not to look for an update
+vout=$(
+  cd "$WORK/cwd" || exit 125
+  GLAB_CHECK_UPDATE=false GLAB_NO_PROMPT=1 NO_COLOR=1 TERM=dumb perl -e "$LIMIT_PERL" "$CALL_TIMEOUT" glab --version 2>&1 </dev/null
+  rc=$?
+  [ "$rc" != 142 ] || echo "no answer in ${CALL_TIMEOUT}s"
+)
+m M07 "glab --version" "$(clean "$vout")"
 i=1
 while [ "$i" -le "$NCAND" ]; do
   m M07 "candidate $i argv (<project> stands for the encoded project)" "$(cand_argv "$i") (body: $(cand_body "$i"))"
