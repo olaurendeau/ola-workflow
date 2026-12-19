@@ -24,6 +24,8 @@ SHA is the full 40 characters:
   no redirection, nothing appended or chained. One added word is a different form, so it
   runs with the base token and gets a 403. When one is refused, the report quotes the line
   you sent, byte for byte, never "the exact form".
+- The `description` of the status holds no apostrophe (`'`), which would close its quotes: in
+  French, write `aucun point bloquant`, not `l'ensemble est conforme`.
 - A 401 on every gh call means the human has not created the tokens yet. Say so: they run
   `ola-workflow-tokens setup`.
 - `gh pr checks`, and anything else that reads check runs, fails with "Resource not

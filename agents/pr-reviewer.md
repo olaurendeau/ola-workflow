@@ -144,7 +144,9 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    required check already failed on that SHA. Send the status alone in its own Bash call,
    exactly as the brief writes it: no `--jq`, `-q`, pipe, `&&` or redirection, nothing
    appended. With the role tokens on, a 403 on it means the form was altered: report the
-   line you sent, byte for byte. The status judges the code:
+   line you sent, byte for byte. The description holds no apostrophe (`'`), which would
+   close its quotes: in French, `aucun point bloquant`, not `l'ensemble est conforme`.
+   The status judges the code:
    - **Checks still running**: publish anyway, and set the status on your judgement of the
      code alone. The merge gate still requires the checks green on its own; the report
      below tells the coordinator to read them again before merging.
