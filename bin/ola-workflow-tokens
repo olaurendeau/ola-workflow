@@ -156,14 +156,24 @@ setup() {
   status
 }
 
-# github_line <label> <token> → what GitHub says of a token: who it acts as and when it
-# expires, or that it rejects it. 1 when it does.
+# github_line <label> <token> [<owner>/<repo>] → what GitHub says of a token: who it acts as and
+# when it expires, or that it rejects it. 1 when it does. With a repository, one call with no
+# effect (ola_github_write_probe) adds whether the token writes there: `can`, `cannot` (1 too),
+# or, for anything else the probe does not know (`unknown`), that the write was not checked.
 github_line() {
-  local login expiry
+  local login expiry target=${3:-} write=""
   if login=$(GH_TOKEN=$2 gh api user --jq .login 2>/dev/null); then
     expiry=$(GH_TOKEN=$2 gh api -i user 2>/dev/null |
       sed -n 's/^[Gg]ithub-[Aa]uthentication-[Tt]oken-[Ee]xpiration: *//p' | tr -d '\r')
-    printf '%-7s ok, acts as %s, expires %s\n' "$1" "$login" "${expiry:-never}"
+    [ -z "$target" ] || write=$(ola_github_write_probe "$2" "${target%%/*}" "${target#*/}")
+    case $write in
+      can) printf '%-7s ok, acts as %s, expires %s, can write to %s\n' "$1" "$login" "${expiry:-never}" "$target" ;;
+      cannot)
+        printf '%-7s ok, acts as %s, expires %s, but cannot write to %s — the organisation may not have approved it yet, or it was created for another owner: ola-workflow-tokens setup --owner %s base\n' \
+          "$1" "$login" "${expiry:-never}" "$target" "${target%%/*}"
+        return 1 ;;
+      *) printf '%-7s ok, acts as %s, expires %s (write not checked)\n' "$1" "$login" "${expiry:-never}" ;;
+    esac
   else
     printf '%-7s present, but GitHub rejects it (expired or revoked?)\n' "$1"
     return 1
@@ -173,7 +183,7 @@ github_line() {
 # The owner's keys, then the ones with no owner that exist. A key missing for the owner is
 # missing even where the old one would serve: the old one has its own line.
 status() {
-  local kind token rc=0
+  local kind token rc=0 target owner_base=0
   [ "$FORGE" = gitlab ] || github_owner 0
   need_keychain
   if [ "$FORGE" = gitlab ]; then gitlab_status; return; fi
@@ -185,12 +195,20 @@ status() {
         rc=1
         continue
       fi
-      github_line "$kind" "$token" || rc=1
+      # Only the base token, and only for this project's own repository: it is the one that
+      # writes, and the only repository a probe may name. A merge or review token is never sent.
+      target=""
+      if [ "$kind" = base ] && [ -n "$PROJECT" ]; then target=$PROJECT; fi
+      github_line "$kind" "$token" "$target" || rc=1
     done
   fi
+  # The old base key is probed only where this project uses it: no key of the owner's own.
+  if [ -n "$PROJECT" ] && ! ola_github_token_exact base "$OWNER" >/dev/null; then owner_base=1; fi
   for kind in $OLA_TOKEN_KINDS; do
     token=$(ola_github_token_exact "$kind") || continue
-    github_line "$kind (no owner)" "$token" || rc=1
+    target=""
+    if [ "$kind" = base ] && [ "$owner_base" = 1 ]; then target=$PROJECT; fi
+    github_line "$kind (no owner)" "$token" "$target" || rc=1
   done
   if [ -z "$OWNER" ]; then
     if ola_profile_path "$PWD" >/dev/null 2>&1; then
