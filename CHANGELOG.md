@@ -4,8 +4,10 @@
 
 **Who approves each step is a profile key, GitHub tokens per owner, a write probe at session
 start, and the GitLab review status.** Nothing here breaks an existing profile: the new
-`approval` key is optional, and without it the brief is the one it always was. A GitLab project
-is still not supported.
+`approval` key is optional, and without it the brief keeps the same gates. The brief itself gains
+three things whatever the profile: a paragraph on reading the exit code of a command bounded by a
+pipe (#269), two bullets under "What stops you" for the keychain (#280, #289), and a line saying
+when the base token of the owner is missing (#272). A GitLab project is still not supported.
 
 - Who approves each step (#233, #241, #242, #243, #244, #245, #250, #251, #266): a new optional
   `approval` key in the profile sets, step by step, who approves the design (`design`), the
@@ -29,21 +31,28 @@ is still not supported.
   session that the base token cannot write on the project's owner, instead of a 403 on the first
   write, and `ola-workflow-tokens status` says whether the base token writes on the project.
   What was measured is kept in the decision journal (decision 0019).
-- The GitLab review status (#165, #171, #260, #280, #289, #290, #291, #293): the pr-reviewer of a
-  `forge: gitlab` project writes the review status with the review token, and
-  `ola-workflow-review-status` says who wrote the deciding status, by id;
-  `ola-workflow-check-status` reads a required check through the same reader, and a trigger job
-  named like the review status is not taken for an external status. `workflow-init` recognises a
-  GitLab project (gitlab.com, or the host the human names), checks `glab`, reads the protection of
-  the base branch and says the agents' identity, the Terraform state and the CI job name. The
-  pr-reviewer sends the status alone, without `--jq`, quotes the refused line, and writes no
-  apostrophe in its description. The brief still refuses a GitLab project.
+- The GitLab review status (#165, #171, #291, #293): the pr-reviewer of a `forge: gitlab`
+  project writes the review status with the review token, and `ola-workflow-review-status` says
+  who wrote the deciding status, by id; `ola-workflow-check-status` reads a required check
+  through the same reader, and a trigger job named like the review status is not taken for an
+  external status. `workflow-init` recognises a GitLab project (gitlab.com, or the host the
+  human names), checks `glab`, reads the protection of the base branch and says the agents'
+  identity, the Terraform state and the CI job name. A spike (#260, #290) measured four
+  candidate `glab api` calls with no effect as a write probe on a throwaway GitLab project, for
+  the bot's project token and the human's tokens, and says for each mode whether a candidate
+  qualifies, fails or was not measured; the integrated mode is not measured. The brief still
+  refuses a GitLab project.
+- The reviewer writes the GitHub status the safe way (#280, #289): the pr-reviewer sends the
+  status command alone, without `--jq`, a pipe or anything appended, quotes the line the forge
+  refused, and writes no apostrophe in the description of the status. The brief says so under
+  "What stops you" for the keychain.
 - The coordinator asks with the whole command (#263): each request for an action from the human
   repeats the entire command, never "already given".
 - Checks you can trust (#232, #249, #267, #269, #273, #277): the brief equivalence now covers
   this repository's own profile and runs in CI, with a marker for an intended difference and no
-  read of the host's keychain; `make check` judges the tree of the Makefile, and a `FAIL` line
-  fails the runner; the exit code of a command bounded by a pipe is read on the command.
+  read of the host's keychain (#277); `make check` judges the tree of the Makefile, and a `FAIL`
+  line fails the runner; the brief tells to read the exit code of a command bounded by a pipe on
+  the command itself (#269).
 
 ## 0.10.0
 
