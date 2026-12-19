@@ -1,5 +1,50 @@
 # Changelog
 
+## 0.11.0
+
+**Who approves each step is a profile key, GitHub tokens per owner, a write probe at session
+start, and the GitLab review status.** Nothing here breaks an existing profile: the new
+`approval` key is optional, and without it the brief is the one it always was. A GitLab project
+is still not supported.
+
+- Who approves each step (#233, #241, #242, #243, #244, #245, #250, #251, #266): a new optional
+  `approval` key in the profile sets, step by step, who approves the design (`design`), the
+  architecture (`architecture`), who merges (`merge`: `human`, `agent`, or `{ human_when: { paths,
+  patterns } }`) and who releases (`release`). The brief reads it: the design and architecture
+  gates held by the human stop the coordinator, `approval.merge` replaces the merge gate when it
+  is set, and a value the schema refuses is read as the most restrictive one. The GitHub release
+  is a third elevated form on the merge token, allowed according to `approval.release`, and the
+  coordinator decides a release as the brief says. The profile validator now reads `oneOf`,
+  `if`/`then`, `not` and `errorMessage`. Documented in the README, discreet mode and the
+  walkthrough.
+- GitHub tokens per owner (#247, #262, #270, #272, #274): the base, merge and review tokens are
+  kept per owner, under `ola-workflow-<kind>-<owner>`, the owner coming from the remote of the
+  project, so a project of an organisation and one of the personal account work side by side.
+  The old key with no owner keeps serving until the owner's own exists. `ola-workflow-tokens
+  setup`, `url` and `status` take `--owner`, and `status` exits 1 as soon as a line is missing or
+  rejected. The brief says, under "What stops you", when the owner's base token is missing, and
+  two owners sharing a prefix keep distinct token names. Decision 0018.
+- A write probe at session start (#247, #256, #257, #265, #275, #278, #288): a call with no
+  effect (a `POST` to `pulls` with an empty body), in both modes, tells at the start of the
+  session that the base token cannot write on the project's owner, instead of a 403 on the first
+  write, and `ola-workflow-tokens status` says whether the base token writes on the project.
+  What was measured is kept in the decision journal (decision 0019).
+- The GitLab review status (#165, #171, #260, #280, #289, #290, #291, #293): the pr-reviewer of a
+  `forge: gitlab` project writes the review status with the review token, and
+  `ola-workflow-review-status` says who wrote the deciding status, by id;
+  `ola-workflow-check-status` reads a required check through the same reader, and a trigger job
+  named like the review status is not taken for an external status. `workflow-init` recognises a
+  GitLab project (gitlab.com, or the host the human names), checks `glab`, reads the protection of
+  the base branch and says the agents' identity, the Terraform state and the CI job name. The
+  pr-reviewer sends the status alone, without `--jq`, quotes the refused line, and writes no
+  apostrophe in its description. The brief still refuses a GitLab project.
+- The coordinator asks with the whole command (#263): each request for an action from the human
+  repeats the entire command, never "already given".
+- Checks you can trust (#232, #249, #267, #269, #273, #277): the brief equivalence now covers
+  this repository's own profile and runs in CI, with a marker for an intended difference and no
+  read of the host's keychain; `make check` judges the tree of the Makefile, and a `FAIL` line
+  fails the runner; the exit code of a command bounded by a pipe is read on the command.
+
 ## 0.10.0
 
 **The groundwork for GitLab, a brief written in Markdown, reviewers that open on the verdict,
