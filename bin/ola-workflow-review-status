@@ -1,0 +1,28 @@
+#!/usr/bin/env bash
+# ola-workflow-review-status <SHA> — says who wrote the review status of a commit, on GitLab.
+#
+# One line, one of:
+#   success by <user>                      the latest status named like the profile's
+#                                          merge.review_status is a success, and the review
+#                                          identity (the owner of the review token) wrote it
+#   not by the review identity (<user>)    a success, written by somebody else
+#   failed                                 the latest status is a failure
+#   none                                   there is no such status
+#   ci job named <name>                    the latest one is a CI job's, not a review
+#   unreadable: <why>                      it could not be known, which is never an approval
+#
+# Exit code 0 only for `success by`. It prints no token; the tokens go to glab in its
+# environment. Run it in the project's clone: hooks/lib/gitlab-review.sh says how it reads.
+set -uo pipefail
+
+SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=hooks/lib/gitlab-review.sh
+. "$SELF_DIR/../hooks/lib/gitlab-review.sh"
+
+usage() { echo "usage: ola-workflow-review-status <40-hex SHA>" >&2; exit 2; }
+
+[ $# = 1 ] || usage
+[[ $1 =~ ^[0-9a-f]{40}$ ]] || usage
+
+command -v jq >/dev/null 2>&1 || { echo "unreadable: jq is not on this PATH"; exit 1; }
+ola_gitlab_review_status "$1" "$PWD"

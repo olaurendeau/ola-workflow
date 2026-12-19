@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+# ola-workflow-check-status <SHA> <name> — the state of a required check on GitLab.
+#
+# One line: the state of the latest status of that name on the commit (`success`, `failed`,
+# `running`, …), `none` when there is no such status, or `unreadable: <why>`. Exit code 0 only
+# for `success`. Unlike ola-workflow-review-status it does not ask who wrote the status:
+# a CI job's status is listed beside the others, and that is what a required check is.
+#
+# It reads like the other one (hooks/lib/gitlab-review.sh): the bot's token, the whole history
+# of the commit, a full page refused. It exists so that the GitLab brief has no `glab api` to
+# type for a read, and a rule that asks before `glab api` does not ask at every check.
+set -uo pipefail
+
+SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+# shellcheck source=hooks/lib/gitlab-review.sh
+. "$SELF_DIR/../hooks/lib/gitlab-review.sh"
+
+usage() { echo "usage: ola-workflow-check-status <40-hex SHA> <check name>" >&2; exit 2; }
+
+[ $# = 2 ] || usage
+[[ $1 =~ ^[0-9a-f]{40}$ ]] || usage
+# A name is anything a CI job may be called, except what cannot be one line.
+case $2 in ''|*[[:cntrl:]]*) usage ;; esac
+
+command -v jq >/dev/null 2>&1 || { echo "unreadable: jq is not on this PATH"; exit 1; }
+ola_gitlab_check_status "$1" "$2" "$PWD"

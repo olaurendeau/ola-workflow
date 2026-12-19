@@ -35,6 +35,33 @@ Because the merge token can write contents, a ruleset is worth setting: block di
 the base branch and the deletion or the update of release tags, so that a release cannot
 publish anything that was not reviewed.
 
+In a project whose profile says `forge: gitlab`, the hook elevates one command, the
+pr-reviewer's review status, and nothing else; the merge is not elevated (GitLab refuses it
+to the agents' bot with a 401):
+
+| who | the command, exactly | token |
+|---|---|---|
+| pr-reviewer | `glab api -X POST projects/<path>/statuses/<SHA> -f state=<success\|failed> -f name=<review_status> [-f description='…'] [-f target_url=…]` | review |
+
+`<path>` is this project's own path, from its remote, with each `/` written `%2F` (`grp%2Fsub%2Fproj`).
+Not `:id`, which glab resolves against whichever remote it prefers, and not another project: the
+review token writes as you, so a form that named any project would write there too. `<SHA>` is
+the full 40 characters; `-F`, `pipeline_id`, `ref`, `--include`, `state=failure` or a field more
+are not the form, and the command runs with the base token. A `gh` form is not elevated in a
+GitLab project, nor a `glab` form in a GitHub one.
+
+Who wrote a GitLab status is not something the status itself vouches for, and the base bot can
+write one of the same name. `ola-workflow-review-status <SHA>` reads the statuses of that name
+across the whole history of the commit, takes the latest, and prints one line: `success by
+<user>` (and exits 0) only when that status is a success written by the owner of the review
+token, compared by user id; `not by the review identity (<user>)`, `failed`, `none`, `ci job named
+<name>` (a CI job of that name is not a review) or `unreadable: <why>` otherwise. It asks GitLab
+who the review token is once (`GET /personal_access_tokens/self`, which needs "Personal Access
+Token: Read" on that token), reads everything else with the base token, and never prints a
+token. `ola-workflow-check-status <SHA> <name>` reads a required check the same way, without the
+author, and prints its state. A list of 100 statuses is refused rather than read as a page that
+is the whole list.
+
 The base token cannot read check runs: GitHub gives the Checks API to no fine-grained token
 (a classic one with `repo` can read it), so `gh pr checks` fails with "Resource not
 accessible by personal access token". The brief has the agents read a SHA's GitHub Actions
