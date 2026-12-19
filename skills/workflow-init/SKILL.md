@@ -112,6 +112,9 @@ write comes from something you ran or something the human told you, and nothing 
    In `discreet` mode, `context.*` paths point inside the profile directory, not into the
    repository — the repository is not yours to add documents to.
 
+   `forge` is the one key whose answer comes from the host: for a GitLab remote, follow
+   "On GitLab" below before step 5.
+
 5. **Show the file before writing it.** Print the JSON you intend to write, each value next
    to where it came from — detected and how, or stated by the human. A value whose origin
    you cannot name is a value to drop. Then write it, after the human agrees.
@@ -171,12 +174,80 @@ write comes from something you ran or something the human told you, and nothing 
    Read the brief yourself before showing it. If it announces a value the human did not
    choose and you did not detect, a key is wrong — fix the profile, not the brief.
 
+   If the profile says `forge: gitlab` and the brief refuses it because this version of the
+   plugin does not support GitLab yet, say that plainly: the refusal is the plugin's, the
+   profile is valid, and nothing is wrong in what you wrote.
+
 7. **Report**, naming the file you wrote and its scope, every key you left
    out with what the brief will say instead, and — in `integrated` mode — that the file is
    a change to the repository and needs committing, and so does the settings file too if you
    wrote it. Do not commit either yourself: it is the profile that decides what the agents
    may do, so it is the human's to put under version control. In `discreet` mode, report
    that you wrote nothing in the repository and gave the two session keys instead.
+
+## On GitLab
+
+Between steps 3 and 5, read the host in `ola-profile id` (the first segment). It tells you
+which forge hosts the project, and a wrong answer is not a cosmetic one: `forge` decides
+which commands every agent runs. With no remote there is no host: leave `forge` out.
+The ssh-over-443 host `altssh.gitlab.com` serves git, not the API: it is `gitlab.com`, so
+read it as `gitlab.com` everywhere below, for the forge, for glab and for the protection
+path (`altssh.gitlab.com/<path>` is `gitlab.com/<path>`).
+
+**The forge.** `forge` is written only on an answer, never on a guess (decision 0007). For
+`gitlab.com`, propose `"forge": "gitlab"` and write it once the human agrees. For
+`github.com`, write nothing: no key means GitHub. For any other host, ask with
+`AskUserQuestion`: "Which forge hosts <host>? GitHub or GitLab." Do not guess, in either
+direction: a self-managed `git.example.com` is not GitHub Enterprise because it is not
+GitLab. "GitHub" writes nothing, "GitLab" writes `"forge": "gitlab"`. When the answer is
+unclear, or there is none, write no `forge` and say the project will then be read as GitHub.
+
+**glab.** For GitLab, check that `glab` is on the PATH (`command -v glab`) and signed in to
+the host (`glab auth status --hostname <host>`). If it is not on the PATH, say, in these
+words: `glab is not installed. Install it (https://gitlab.com/gitlab-org/cli) and run /ola-workflow:workflow-init again.`
+If it is not signed in, say `glab is not signed in to <host>. Run glab auth login --hostname <host> and run /ola-workflow:workflow-init again.`
+Either way write nothing: no profile, no settings file. This skill does not check the version
+of `glab`: only one has been measured, and a floor taken from one measure is an invented rule.
+
+**The base branch's protection, in `integrated` mode.** The agents hold one GitLab identity
+with the Developer role, and nothing but the protection of the base branch stops it from
+merging. Read it, with the project named explicitly:
+
+```
+glab api --hostname <host> projects/<path>/protected_branches/<branch>
+```
+
+`<path>` is what follows the host in `ola-profile id`, every `/` written `%2F`; `<branch>` is
+the base branch, which is `base_branch` if the human named one and otherwise the branch
+`origin/HEAD` names, written the same way. Never `:id`: with an `upstream` remote glab
+resolved nothing (measured, M10). In `merge_access_levels`, 40 is Maintainers, 30 Developers,
+0 no one. If any entry is 30, say:
+`Developers can merge into <base_branch>. Set "Allowed to merge" to Maintainers (Settings > Repository > Protected branches): until then nothing stops an agent from merging.`
+A 404 does not say that: it means no rule protects the branch by its exact name, and a
+branch protected only by a wildcard rule answers 404 too. Say instead that no rule protects
+<base_branch> by its exact name (wildcard rules are not checked), and that the human must
+check by hand that only Maintainers can merge there.
+Do not go on in silence: ask the human whether to go on, and write nothing until they say
+so. If the protection cannot be read at all (a 401 or a 403), say so the same way and ask.
+
+**Who acts, and with which token.** `github_tokens` keeps its name on GitLab and says the same
+thing there: `keychain` by default, `off` only if the human asks for it. In `integrated` mode
+the agents act as one identity that is not the human's: a project access token (a bot with
+the Developer role), or the token of one dedicated account. The human lends two more tokens,
+two fine-grained personal access tokens limited to the project, one for the review status and
+one for the merge, each used for one exact command. All three are created with
+`ola-workflow-tokens setup` in a terminal: tell the human so, and do not ask for a token
+yourself. Then say, in these words: `The agents' GitLab account is a Developer: it can read this project's Terraform state, secrets included. If that state holds secrets, keep it in another project, or do not use integrated mode here.`
+That is all: read nothing of the Terraform API, block nothing, write nothing more.
+
+In `discreet` mode the agents act as the human, through one fine-grained personal access
+token limited to the project and read-only, without "Terraform State": they never use
+glab's stored sign-in. Say so, and point to `ola-workflow-tokens setup base`.
+
+**One thing a CI file can break.** No CI job may carry the name of the review status
+(`agent-review` unless `merge.review_status` says otherwise): on a SHA where a job has that
+name, GitLab refuses the status, so it cannot be written. Say it in one sentence, and ask
+the human to name the jobs differently if the project has one.
 
 ## What you do not do
 
