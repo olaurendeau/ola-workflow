@@ -5,9 +5,9 @@
 **Who approves each step is a profile key, GitHub tokens per owner, a write probe at session
 start, and the GitLab review status.** Nothing here breaks an existing profile: the new
 `approval` key is optional, and without it the brief keeps the same gates. The brief itself gains
-three things whatever the profile: a paragraph on reading the exit code of a command bounded by a
-pipe (#269), two bullets under "What stops you" for the keychain (#280, #289), and a line saying
-when the base token of the owner is missing (#272). A GitLab project is still not supported.
+three things whatever the approval key: a paragraph on reading the exit code of a command bounded
+by a pipe (#269), two bullets under "What stops you" for the keychain (#280, #289), and a line
+saying when the base token of the owner is missing (#272). A GitLab project is still not supported.
 
 - Who approves each step (#233, #241, #242, #243, #244, #245, #250, #251, #266): a new optional
   `approval` key in the profile sets, step by step, who approves the design (`design`), the
@@ -37,11 +37,9 @@ when the base token of the owner is missing (#272). A GitLab project is still no
   through the same reader, and a trigger job named like the review status is not taken for an
   external status. `workflow-init` recognises a GitLab project (gitlab.com, or the host the
   human names), checks `glab`, reads the protection of the base branch and says the agents'
-  identity, the Terraform state and the CI job name. A spike (#260, #290) measured four
-  candidate `glab api` calls with no effect as a write probe on a throwaway GitLab project, for
-  the bot's project token and the human's tokens, and says for each mode whether a candidate
-  qualifies, fails or was not measured; the integrated mode is not measured. The brief still
-  refuses a GitLab project.
+  identity, the Terraform state and the CI job name. A spike script (#260, #290) will measure
+  four candidate `glab api` calls with no effect as a write probe on a GitLab project; it has
+  not been run yet, that is #283. The brief still refuses a GitLab project.
 - The reviewer writes the GitHub status the safe way (#280, #289): the pr-reviewer sends the
   status command alone, without `--jq`, a pipe or anything appended, quotes the line the forge
   refused, and writes no apostrophe in the description of the status. The brief says so under
