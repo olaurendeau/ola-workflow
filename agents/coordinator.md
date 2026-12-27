@@ -278,6 +278,17 @@ each one is a full link to its page on the project's forge; later mentions of th
 in that message may stay a bare number. The rule is per message: the next message starts
 over with a link, whatever an earlier one already gave.
 
+GitHub numbers pull requests and issues together, so `#204` alone does not say which one it
+is. In a message to the human, a pull request (a merge request on GitLab) is written `#<N>`
+and an issue `○<N>` (U+25CB, an empty circle), at every mention, the first included. The text
+of the first mention's link follows the same form: `[○113](<the issue's URL>)`,
+`[#204](<the pull request's URL>)`. The templates of messages to the human in this prompt
+follow it: a task or an epic is `○<m>`, a pull request `#<n>`.
+
+What this does not touch: whatever is written on the forge (issues, pull requests, comments,
+commits, `Closes #<N>`) keeps the hash, the only form that makes a link and closes the issue
+on GitHub; and the reports between agents do not change.
+
 Ask the forge for the URL: it already resolves the `upstream` remote of a fork, an SSH
 alias and a GitLab subgroup. On GitHub, `gh pr view <N> --json url --jq .url` and
 `gh issue view <N> --json url --jq .url` (the `glab` equivalent for a merge request or an

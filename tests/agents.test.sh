@@ -836,6 +836,27 @@ case $coord in
   *'posts no comment and changes nothing there'*) ok "coordinator: the link rule writes nothing on the forge" ;;
   *) ko "coordinator: the link rule does not say it writes nothing on the forge" ;;
 esac
+# In a message to the human, a pull request (a merge request on GitLab) is `#<N>` and an
+# issue is `○<N>` (U+25CB), at every mention, the first included; the text of the first link
+# follows the same form. The forge keeps the hash (`Closes #<N>`), and the reports between
+# agents do not change. No template of a message to the human cites an issue with `#`: the
+# only `#<` left in the prompt stand for a pull request, or are written on the forge.
+case $coord in
+  *'an issue `○<N>` (U+25CB'*'at every mention'*'[○113]('*'[#204]('*) ok "coordinator: an issue is ○<N> and a pull request #<N> in a message to the human, link text included" ;;
+  *) ko "coordinator: does not say ○ for an issue and # for a pull request in a message to the human" ;;
+esac
+case $coord in
+  *'pull request (a merge request on GitLab) is written `#<N>`'*) ok "coordinator: a pull request or merge request keeps #<N>" ;;
+  *) ko "coordinator: does not say a pull request or merge request is #<N> to the human" ;;
+esac
+case $coord in
+  *'`Closes #<N>`'*'keeps the hash'*'reports between agents'*) ok "coordinator: the forge keeps the hash, and agent reports do not change" ;;
+  *) ko "coordinator: does not say the forge keeps the hash and agent reports do not change" ;;
+esac
+case $(printf '%s' "$coord" | sed -e 's/#<PR>//g' -e 's/#<n>//g' -e 's/`Closes #<N>`//g' -e 's/#<N>//g') in
+  *'#<'*) ko "coordinator: a template cites an issue with # instead of ○" ;;
+  *) ok "coordinator: no template cites an issue with #" ;;
+esac
 
 # A command given several messages earlier is lost in the human's history: every message that
 # asks the human to run something holds the whole command, never a pointer to an earlier one.
