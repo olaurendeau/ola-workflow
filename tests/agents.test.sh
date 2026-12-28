@@ -2698,7 +2698,7 @@ case $step7 in
 esac
 # When the human merges, the catch-up happens when RFR goes on, for the head pull request alone.
 case $step7 in
-  *"the human's to merge"*'catch up when you put `RFR` on it, for the head of the human'*'queue only'*)
+  *"the human's to merge"*'it catches up before you put `RFR` on it, for the head of the human'*'queue only, whether or not it carries `RFR` now'*)
     ok "coordinator: step 7 catches up the human's pull request when RFR goes on, the head of its queue only" ;;
   *) ko "coordinator: step 7 does not say when a pull request the human merges catches up" ;;
 esac
@@ -2713,9 +2713,26 @@ esac
 # Two queues, each with its own head: a pull request waiting for the human never stops the
 # coordinator's merges, nor the reverse.
 case $step7 in
-  *'two queues, each with its own head: the pull requests you merge, and the pull requests the human merges'*'never stops your merges, nor the reverse'*)
+  *'two queues, each with its own head, told apart by who merges, whatever the label: the pull requests you merge, and the pull requests the human merges'*'never stops your merges, nor the reverse'*)
     ok "coordinator: step 7 keeps two queues, the human's never stops the coordinator's" ;;
   *) ko "coordinator: step 7 does not separate the coordinator's queue from the human's" ;;
+esac
+# A queue is defined by who merges, not by the label: the brief takes RFR off a pull request that
+# fell behind, and the coordinator's own carry it before their merge.
+case $step7 in
+  *'told apart by who merges, whatever the label'*'sensitive path'*'sensitive pattern'*'*Merging*'*)
+    ok "coordinator: step 7 tells the two queues apart by who merges" ;;
+  *) ko "coordinator: step 7 does not tell the queues apart by who merges" ;;
+esac
+case $step7 in
+  *'the pull requests the human merges (the ones that carry `RFR`)'*)
+    ko "coordinator: step 7 defines the human's queue by the RFR label" ;;
+  *) ok "coordinator: step 7 does not define the human's queue by the RFR label" ;;
+esac
+case $step7 in
+  *'The label defines no queue'*'a pull request behind the base branch has lost it'*'yours carry it before their merge'*)
+    ok "coordinator: step 7 says why the label cannot define a queue" ;;
+  *) ko "coordinator: step 7 does not say why the label cannot define a queue" ;;
 esac
 # The file wraps near 92 columns: step 7 has no line much wider.
 wide=$(awk '/^7\. \*\*Merge\*\*/{on=1} on && /^8\. /{exit} on && length > 95' "$ROOT/agents/coordinator.md" | wc -l | tr -d ' ')
