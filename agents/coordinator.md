@@ -170,7 +170,13 @@ context.
      for it; you do, with one wait in the background, the single exception to the brief's
      rule against waiting. One at a time, on the oldest pull request whose gate lacks only
      the CI: the command is the brief's, run as a background command, so that it wakes the
-     session once, when the run ends. There is no loop and no `sleep`. Carry on meanwhile;
+     session once, when the run ends. A SHA carries several runs (CI, the title of the pull
+     request): wait on the run of the workflow that carries the gate's required checks, found
+     by listing the runs of the SHA as the brief's *What stops you* does, then the jobs of
+     each (`gh run view <run id> --json jobs`) until one holds a required check; with no
+     required check declared, on the longest-running run of that SHA, the oldest `run_started_at`
+     still in progress. Waiting on another wakes the session early and costs a second wait.
+     There is no loop and no `sleep`. Carry on meanwhile;
      when it returns, read the checks once, and treat an exit in failure as *A check fails*.
      Decision: one background wait that wakes the session, rather than a read at the next
      agent report. — Reason: when nothing else is running no report comes, and the merge

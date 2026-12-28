@@ -1737,6 +1737,14 @@ case $step6 in
     ok "coordinator: waits once for a running CI, in the background, on the oldest pull request waiting only for it" ;;
   *) ko "coordinator: says nothing of the single background wait for a running CI" ;;
 esac
+# A SHA carries several runs (CI, PR title): the wait is on the run of the workflow that holds the
+# gate's required checks, found by the jobs of the runs of that SHA; with none declared, the
+# longest-running run (#319, review).
+case $step6 in
+  *'CI is still running'*'required checks'*'jobs'*'no required check'*'longest-running'*)
+    ok "coordinator: waits on the run that carries the required checks, else the longest-running one" ;;
+  *) ko "coordinator: does not say which of the runs of a SHA to wait on" ;;
+esac
 case $step6 in
   *'merge is waiting for CI'*) ko "coordinator: step 6 still tells the human the merge is waiting for CI" ;;
   *) ok "coordinator: step 6 no longer hands control back for a running CI" ;;
@@ -2439,6 +2447,16 @@ for text in "$integrated" "$discreet"; do
     *'No busy-waiting on CI'*'exception'*'coordinator'*'background'*'gh run watch <run id> --exit-status'*'Never a loop'*'sleep'*)
       ok "brief: names the coordinator's one background wait and its command" ;;
     *) ko "brief: does not name the coordinator's exception to the busy-wait rule, nor its command" ;;
+  esac
+done
+
+# The wait polls every 30 s at least and prints nothing: the default 3 s polls use up the shared
+# rate limit and fill the output file; the exit code is enough (#319, review).
+for text in "$integrated" "$discreet"; do
+  case $text in
+    *'gh run watch <run id> --exit-status --interval 30 > /dev/null'*)
+      ok "brief: the background wait polls every 30 s and sends its output to /dev/null" ;;
+    *) ko "brief: the background wait neither slows its polling nor silences its output" ;;
   esac
 done
 
