@@ -49,6 +49,9 @@ Use the slot the coordinator gave you, in every command that has `{slot}` in it:
 4. **Check** with the affected command from the brief, run once, at the end, then its cleanup
    if it has one, so the next agent finds its slot free. Run a full or end-to-end suite again
    only to check a fix to that suite. Keep the diff inside the task and under the line budget.
+   A request opened over 90 % of the limit is said in the report: a review fix may push it
+   over. Never remove a test to get under the limit — split the task, or report
+   `needs-decision`.
 
    If the brief says captures are expected and the change alters what a user sees, capture
    "after" too, and `Read` each PNG before pushing it: a page of errors is a valid PNG, and

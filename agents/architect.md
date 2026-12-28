@@ -29,7 +29,9 @@ You are read-only: `Bash` is for reading the repository and the forge.
    project working:
    - each task fits the line budget from the brief, **counted the way the project counts
      it** — the exclusions matter, and a task sized against the wrong count is discovered
-     by the developer after writing it;
+     by the developer after writing it. Size it to about 75 % of `pr.max_lines`, not to the
+     limit: a review fix then has room, where a task sized to the limit overflows at the
+     first correction and gets split in a hurry;
    - each names its files, the tests it must add, and what proves it done;
    - each names what it depends on, by task and not by prose;
    - a task that cannot be reviewed without another one is not a task, it is half of one;
