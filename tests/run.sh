@@ -47,6 +47,13 @@ chmod +x "$NO_KEYCHAIN/security"
 PATH="$NO_KEYCHAIN:$PATH"
 export PATH
 
+# No fetch from the brief in the suites. The brief fetches the base of an integrated project
+# to compare the profile with it, and the suites render it hundreds of times against remotes
+# that are GitHub addresses, which no test should reach. tests/brief.test.sh turns it back on,
+# against a repository on disk, for the cases that are about that fetch.
+OLA_WORKFLOW_NO_FETCH=1
+export OLA_WORKFLOW_NO_FETCH
+
 # One convention across the suites, and it was broken in two of them for a long time:
 # `ok()` and `ko()` count the assertion themselves, so a `total=$((total + 1))` beside a
 # call to either counts it twice. Only a block printing its own line with a bare `echo`

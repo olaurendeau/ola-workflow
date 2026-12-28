@@ -312,6 +312,84 @@ else
   ko "discreet mode: the brief is empty or holds a sentence of the rule"
 fi
 
+# A profile behind the base's: said before the rules, with the keys that differ (#313).
+# The remote is a bare repository on disk, so nothing here touches the network.
+drift_repo() { # drift_repo <name> <local profile> <remote profile> → $WORK/<name>, a clone one commit behind
+  local r=$WORK/$1 other=$WORK/$1.other
+  git -c init.defaultBranch=main init -q --bare "$r.git"
+  git clone -q "$r.git" "$r" 2>/dev/null
+  git -C "$r" checkout -q -b main
+  mkdir -p "$r/.claude"
+  printf '%s\n' "$2" >"$r/.claude/workflow.json"
+  git -C "$r" add . && git -C "$r" -c user.email=t@example.com -c user.name=t commit -q -m init && git -C "$r" push -q origin main 2>/dev/null
+  git clone -q "$r.git" "$other" 2>/dev/null
+  printf '%s\n' "$3" >"$other/.claude/workflow.json"
+  git -C "$other" -c user.email=t@example.com -c user.name=t commit -q -am "profile moves" && git -C "$other" push -q origin main 2>/dev/null
+}
+drift_brief() { # drift_brief <repo> [env assignment...] → RC, $WORK/bout, $WORK/berr
+  local r=$1
+  shift
+  env HOME="$WORK/home" OLA_WORKFLOW_NO_FETCH= "$@" "$COPY/bin/ola-workflow-brief" "$r" >"$WORK/bout" 2>"$WORK/berr"
+  RC=$?
+}
+WARN='The profile differs from origin/main: update your checkout before you trust this brief.'
+INFO='The profile cannot be compared with origin/main: that branch, or its profile, is not available here.'
+
+drift_repo late '{"mode":"integrated","base_branch":"main","pr":{"max_lines":400},"slots":{"var":"A"}}' \
+  '{"mode":"integrated","base_branch":"main","pr":{"max_lines":800},"slots":{"var":"A"},"check":{"full":"make x"}}'
+drift_brief "$WORK/late"
+if [ "$RC" = 0 ] && grep -qxF "$WARN" "$WORK/bout" && grep -qxF '  pr.max_lines' "$WORK/bout" &&
+   grep -qxF '  check.full' "$WORK/bout" && ! grep -qF 'slots.var' "$WORK/bout" && ! grep -qF 'cannot be compared' "$WORK/bout" &&
+   [ "$(grep -nF "$WARN" "$WORK/bout" | cut -d: -f1)" -lt "$(grep -n '^Base branch:' "$WORK/bout" | cut -d: -f1)" ]; then
+  ok "a profile behind the base's: the warning, then only the keys that differ, before the rules"
+else
+  ko "a profile behind the base's is not said (exit $RC): $(head -12 "$WORK/bout" | tr '\n' '|')"
+fi
+
+drift_repo same '{"mode":"integrated","base_branch":"main","pr":{"max_lines":400}}' \
+  '{"base_branch":"main","pr":{"max_lines":400},"mode":"integrated"}'
+drift_brief "$WORK/same"
+if [ "$RC" = 0 ] && ! grep -qF 'The profile differs' "$WORK/bout" && ! grep -qF 'cannot be compared' "$WORK/bout"; then
+  ok "equal profiles (key order aside): no warning, no information line"
+else
+  ko "equal profiles say something (exit $RC): $(head -8 "$WORK/bout" | tr '\n' '|')"
+fi
+
+NREPO=$WORK/noremote
+mkdir -p "$NREPO/.claude"
+git -C "$NREPO" -c init.defaultBranch=main init -q 2>/dev/null
+printf '{"mode":"integrated","base_branch":"main"}\n' >"$NREPO/.claude/workflow.json"
+drift_brief "$NREPO"
+if [ "$RC" = 0 ] && grep -qxF "$INFO" "$WORK/bout" && ! grep -qF 'The profile differs' "$WORK/bout" && [ ! -s "$WORK/berr" ]; then
+  ok "no remote: one line saying the profile cannot be compared, and the brief still renders"
+else
+  ko "no remote (exit $RC): $(head -8 "$WORK/bout" | tr '\n' '|') / $(cat "$WORK/berr")"
+fi
+
+# The remote is gone: the fetch fails without a word, and what the clone already knows of the base is read.
+mv "$WORK/late.git" "$WORK/late.gone"
+drift_brief "$WORK/late"
+if [ "$RC" = 0 ] && [ ! -s "$WORK/berr" ] && grep -qxF "$WARN" "$WORK/bout"; then
+  ok "offline: the fetch fails in silence, the brief renders, and reads the base the clone knows"
+else
+  ko "offline (exit $RC): $(cat "$WORK/berr")"
+fi
+mv "$WORK/late.gone" "$WORK/late.git"
+
+# A fetch that hangs is cut: the brief comes back, and says it could not compare.
+HREPO=$WORK/hang
+mkdir -p "$HREPO/.claude"
+git -C "$HREPO" -c init.defaultBranch=main init -q 2>/dev/null
+printf '{"mode":"integrated","base_branch":"main"}\n' >"$HREPO/.claude/workflow.json"
+git -C "$HREPO" remote add origin ssh://nobody@example.invalid/x.git
+start=$SECONDS
+drift_brief "$HREPO" GIT_SSH_COMMAND='sleep 20' OLA_WORKFLOW_FETCH_TIMEOUT=1
+if [ "$RC" = 0 ] && [ $((SECONDS - start)) -lt 10 ] && grep -qxF "$INFO" "$WORK/bout" && [ ! -s "$WORK/berr" ]; then
+  ok "a fetch that hangs is cut after the timeout, and the brief still renders"
+else
+  ko "a hanging fetch is not bounded (exit $RC, $((SECONDS - start)) s): $(cat "$WORK/berr")"
+fi
+
 # The rule, on throwaway repositories. The commands are extracted from the brief as it renders
 # them, never copied here: a command that decided wrongly as printed would fail below.
 brief_commands() { # brief_commands <profile json> → $WORK/rule.merge_tree, $WORK/rule.comm
