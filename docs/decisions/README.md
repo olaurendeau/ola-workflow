@@ -44,3 +44,4 @@ number of the entry that replaces it), Date, Context, Decision, Consequences, Ev
 | [0017](0017-the-github-release-is-a-third-elevated-form-on-the-merge-token.md) | The GitHub release is a third elevated form, on the merge token | accepted | 2026-11-28 |
 | [0018](0018-github-tokens-per-owner.md) | Les jetons GitHub, un jeu par propriétaire, avec repli sur l'ancienne clé | accepted | 2026-11-30 |
 | [0019](0019-github-write-probe-measured.md) | The GitHub write probe is `POST repos/<owner>/<repo>/pulls` with an empty body, measured | accepted | 2026-11-30 |
+| [0020](0020-the-hook-refuses-an-elevated-form-with-something-around-it.md) | The hook refuses an elevated form with something around it, and names the exact form | accepted | 2026-12-28 |
