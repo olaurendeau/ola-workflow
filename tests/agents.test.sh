@@ -1330,9 +1330,26 @@ esac
 # follows it says "full review" too, for a head with no previous review at all.
 nostatus=${prr#*'No previous status'}
 nostatus=${nostatus%%'The **delta**'*}
+nostatus=${nostatus%%'- In discreet mode'*}
 case $nostatus in
   *'the confirmation does not apply'*'full review of the whole change'*) ok "pr-reviewer: no previous status means a full review" ;;
   *) ko "pr-reviewer: nothing says that no previous status means a full review" ;;
+esac
+# Discreet mode reads no status: there is none to be missing, so the confirmation of main
+# keeps applying there, and the "no previous status" bullet is not the one that covers it.
+case $nostatus in
+  *'discreet'*) ko "pr-reviewer: the no-previous-status bullet covers discreet mode, which asked for a confirmation before" ;;
+  *) ok "pr-reviewer: the no-previous-status bullet is limited to integrated mode" ;;
+esac
+discreet_conf=${prr#*'In discreet mode, where the forge is not read'}
+discreet_conf=${discreet_conf%%'The **delta**'*}
+case $prr in
+  *'In discreet mode, where the forge is not read'*)
+    case $discreet_conf in
+      *'the confirmation above applies unchanged'*) ok "pr-reviewer: in discreet mode a clean catch-up keeps its confirmation" ;;
+      *) ko "pr-reviewer: in discreet mode the confirmation is not kept" ;;
+    esac ;;
+  *) ko "pr-reviewer: nothing says what a clean catch-up gets in discreet mode" ;;
 esac
 case $nostatus in
   *'confirmation above stands'*) ko "pr-reviewer: with no previous status the confirmation above is kept, which reviews nothing" ;;

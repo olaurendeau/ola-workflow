@@ -81,10 +81,12 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    - Previous status `failure`: the confirmation above applies unchanged. It carries the
      open findings and stays `failure` while one is open: a delta review of a diff that has
      not changed would reach the same verdict for the price of a review.
-   - No previous status — none was written (a review whose CI was cancelled, say), the
-     status cannot be read, or in discreet mode, where the forge is not read: nothing says
-     the reviewed SHA was reviewed to the end, so the confirmation does not apply. Make a
-     full review of the whole change (steps 4 and 6), as for a head with no previous review.
+   - No previous status, in integrated mode — none was written (a review whose CI was
+     cancelled, say), or the status cannot be read: nothing says the reviewed SHA was
+     reviewed to the end, so the confirmation does not apply. Make a full review of the
+     whole change (steps 4 and 6), as for a head with no previous review.
+   - In discreet mode, where the forge is not read, there is no status to look for: the
+     confirmation above applies unchanged, as it did before the status was read.
 
    The **delta** is what the request's own change looks like at the head compared with the
    SHA you reviewed, the base branch's changes left out.
