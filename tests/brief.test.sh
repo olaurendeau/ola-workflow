@@ -376,15 +376,36 @@ else
 fi
 mv "$WORK/late.gone" "$WORK/late.git"
 
+# OLA_WORKFLOW_NO_FETCH keeps the brief off the network: the base is read as the clone knows it,
+# which here is the profile as it was pushed, before the remote moved (a clone no brief has
+# fetched yet: the ones above have).
+drift_repo nofetch '{"mode":"integrated","base_branch":"main","pr":{"max_lines":400}}' \
+  '{"mode":"integrated","base_branch":"main","pr":{"max_lines":800}}'
+drift_brief "$WORK/nofetch" OLA_WORKFLOW_NO_FETCH=1
+if [ "$RC" = 0 ] && ! grep -qF 'The profile differs' "$WORK/bout" && ! grep -qF 'cannot be compared' "$WORK/bout"; then
+  ok "OLA_WORKFLOW_NO_FETCH: the brief does not fetch, and reads the base the clone already has"
+else
+  ko "OLA_WORKFLOW_NO_FETCH does not stop the fetch (exit $RC): $(head -8 "$WORK/bout" | tr '\n' '|')"
+fi
+
+drift_brief "$WORK/nofetch"
+if [ "$RC" = 0 ] && grep -qxF "$WARN" "$WORK/bout"; then
+  ok "the same clone, once the brief may fetch: the warning (so the case above is not vacuous)"
+else
+  ko "the clone behind says nothing once the fetch is allowed (exit $RC)"
+fi
+
 # A fetch that hangs is cut: the brief comes back, and says it could not compare.
 HREPO=$WORK/hang
 mkdir -p "$HREPO/.claude"
 git -C "$HREPO" -c init.defaultBranch=main init -q 2>/dev/null
 printf '{"mode":"integrated","base_branch":"main"}\n' >"$HREPO/.claude/workflow.json"
 git -C "$HREPO" remote add origin ssh://nobody@example.invalid/x.git
+# The fetch would hang for a minute: a brief back well before that was cut by the timeout, and
+# the margin holds on a loaded machine.
 start=$SECONDS
-drift_brief "$HREPO" GIT_SSH_COMMAND='sleep 20' OLA_WORKFLOW_FETCH_TIMEOUT=1
-if [ "$RC" = 0 ] && [ $((SECONDS - start)) -lt 10 ] && grep -qxF "$INFO" "$WORK/bout" && [ ! -s "$WORK/berr" ]; then
+drift_brief "$HREPO" GIT_SSH_COMMAND='sleep 60' OLA_WORKFLOW_FETCH_TIMEOUT=1
+if [ "$RC" = 0 ] && [ $((SECONDS - start)) -lt 40 ] && grep -qxF "$INFO" "$WORK/bout" && [ ! -s "$WORK/berr" ]; then
   ok "a fetch that hangs is cut after the timeout, and the brief still renders"
 else
   ko "a hanging fetch is not bounded (exit $RC, $((SECONDS - start)) s): $(cat "$WORK/berr")"
