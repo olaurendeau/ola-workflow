@@ -88,6 +88,16 @@
           "items": { "type": "string" }
         },
         "review_status": { "description": "Commit status context the reviewer sets, e.g. agent-review.", "type": "string" },
+        "behind": {
+          "description": "What a pull request behind the base branch may do. never (the default): it must catch up before it is merged. no-common-file: it is merged as it is when it merges without conflict, no file is both in what it changes and in what the base received since their merge base, and the required checks are green on the base's own head. A value the schema refuses is read as never.",
+          "enum": ["never", "no-common-file"],
+          "errorMessage": "Invalid profile: `merge.behind` must be \"never\" or \"no-common-file\" (got: {value})."
+        },
+        "areas_ignore": {
+          "description": "Globs of paths that do not count as a common file when `merge.behind` is no-common-file: documentation, generated files. A conflict under them still refuses. Absent: an empty list. A list that is no array of strings, or that holds an empty element, an apostrophe or a newline, is read as empty.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "sensitive_paths": {
           "description": "Globs no agent may merge: a human does it.",
           "type": "array",
