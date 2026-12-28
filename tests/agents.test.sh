@@ -836,14 +836,28 @@ case $coord in
   *'posts no comment and changes nothing there'*) ok "coordinator: the link rule writes nothing on the forge" ;;
   *) ko "coordinator: the link rule does not say it writes nothing on the forge" ;;
 esac
-# In a message to the human, a pull request (a merge request on GitLab) is `#<N>` and an
-# issue is `○<N>` (U+25CB), at every mention, the first included; the text of the first link
-# follows the same form. The forge keeps the hash (`Closes #<N>`), and the reports between
-# agents do not change. No template of a message to the human cites an issue with `#`: the
-# only `#<` left in the prompt stand for a pull request, or are written on the forge.
+# In a message to the human, a pull request (a merge request on GitLab) is `#<N>`, an epic (an
+# issue labelled `epic`) is `●<N>` (U+25CF, a filled circle) and any other issue, a task
+# included, is `○<N>` (U+25CB), at every mention, the first included, and the later mentions
+# of one keep their symbol; the text of the first link follows the same form, and the label is
+# read with the URL. The forge keeps the hash (`Closes #<N>`), and the reports between agents
+# do not change. No template of a message to the human cites an issue with `#`: the only `#<`
+# left in the prompt stand for a pull request, or are written on the forge.
 case $coord in
-  *'an issue `○<N>` (U+25CB'*'at every mention'*'[○113]('*'[#204]('*) ok "coordinator: an issue is ○<N> and a pull request #<N> in a message to the human, link text included" ;;
-  *) ko "coordinator: does not say ○ for an issue and # for a pull request in a message to the human" ;;
+  *'an epic (an issue labelled `epic`) is `●<N>` (U+25CF'*'any other issue'*'`○<N>` (U+25CB'*'at every mention'*'[●12]('*'[○113]('*'[#204]('*) ok "coordinator: an epic is ●<N>, another issue ○<N> and a pull request #<N> in a message to the human, link text included" ;;
+  *) ko "coordinator: does not say ● for an epic, ○ for another issue and # for a pull request in a message to the human" ;;
+esac
+case $coord in
+  *'gh issue view <N> --json url,labels'*) ok "coordinator: the label is read with the URL" ;;
+  *) ko "coordinator: does not say to read the label with the URL (gh issue view <N> --json url,labels)" ;;
+esac
+case $coord in
+  *'the bare number keeps its symbol (`#204`, `○113`, `●12`)'*) ok "coordinator: a later mention keeps its symbol" ;;
+  *) ko "coordinator: does not say a later mention keeps its symbol" ;;
+esac
+case $coord in
+  *'may stay a bare number'*) ko "coordinator: a later mention may stay a bare number, which reads as no symbol" ;;
+  *) ok "coordinator: no later mention may stay a bare number" ;;
 esac
 case $coord in
   *'pull request (a merge request on GitLab) is written `#<N>`'*) ok "coordinator: a pull request or merge request keeps #<N>" ;;
@@ -853,8 +867,11 @@ case $coord in
   *'`Closes #<N>`'*'keeps the hash'*'reports between agents'*) ok "coordinator: the forge keeps the hash, and agent reports do not change" ;;
   *) ko "coordinator: does not say the forge keeps the hash and agent reports do not change" ;;
 esac
-case $(printf '%s' "$coord" | sed -e 's/#<PR>//g' -e 's/#<n>//g' -e 's/`Closes #<N>`//g' -e 's/#<N>//g') in
-  *'#<'*) ko "coordinator: a template cites an issue with # instead of ○" ;;
+# Only the known `#<` are stripped, each with its own context: a pull request in the template
+# of the review, in the ready message and in the rule, and `Closes #<N>`. Any other, a task or
+# an epic cited with `#<n>` or `#<N>` included, is left and fails.
+case $(printf '%s' "$coord" | sed -e 's/#<PR>//g' -e 's/PR #<n>//g' -e 's/a pull request `#<n>`//g' -e 's/is written `#<N>`//g' -e 's/`Closes #<N>`//g') in
+  *'#<'*) ko "coordinator: a template cites an issue with # instead of ○ or ●" ;;
   *) ok "coordinator: no template cites an issue with #" ;;
 esac
 
