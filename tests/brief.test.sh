@@ -420,8 +420,12 @@ bcheck "base develop, origin/HEAD on master: the default branch is named" \
   grep -qF -- 'only acts on the default branch of the repository, master' "$WORK/notdefault"
 bcheck "base develop, origin/HEAD on master: the command that closes the epic reads the parent of the task" \
   grep -qE '^    gh issue view <task> --json parent ' "$WORK/notdefault"
-bcheck "base develop, origin/HEAD on master: the epic is closed only when no open task has it as parent" \
-  grep -qE '^    gh issue list --label task --state open .*--json number,parent .*select\(\.parent\.number == <epic>\)' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the open tasks of the epic are counted on its own sub-issues, every page" \
+  grep -qE '^    gh api --paginate --slurp "repos/\{owner\}/\{repo\}/issues/<epic>/sub_issues[^"]*" \| jq ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the epic count has no bound that could miss a task" \
+  bash -c '! grep -E "^    gh .*(issues/<epic>/sub_issues|select\(\.parent\.number == <epic>\))" "$1" | grep -qE -- "--limit"' _ "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the state is also taken back from the merged pull requests of the base" \
+  grep -qE '^    gh pr list --state merged --base develop ' "$WORK/notdefault"
 
 # The jq program of the state command, taken out of the brief and run on a sample.
 jq_of_state_command() { # the program between `--jq '` and the closing quote of the pull request listing
@@ -450,6 +454,37 @@ same_line "a body with no Closes line and no reference: closes nothing" "body wi
 got=$(state_line '{"number":8,"headRefOid":"def","labels":[{"name":"RFR"}],"closingIssuesReferences":[],"body":"Closes #3\nCloses #4"}')
 want='PR #8 def RFR closes #3,#4'
 same_line "the RFR label and two Closes lines in the body" "RFR and two Closes (got: $got)"
+
+# The jq program that counts the open sub-issues of the epic, run on the pages `gh api --slurp` gives.
+grep -E '^    gh api --paginate --slurp .*issues/<epic>/sub_issues' "$WORK/notdefault" \
+  | sed -e "s/^.*| jq '//" -e "s/'\$//" >"$WORK/count.jq"
+bcheck "the epic count's jq program was found" test -s "$WORK/count.jq"
+count_of() { # count_of <pages as JSON> → what the program prints
+  printf '%s' "$1" | jq -r -f "$WORK/count.jq" 2>&1
+}
+O='{"number":1,"state":"open"}'; C='{"number":2,"state":"closed"}'
+got=$(count_of "[[$O,$C],[$O]]"); want=2
+same_line "epic count: an open sub-issue on each of two pages: 2" "epic count, two pages (got: $got)"
+got=$(count_of "[[$C,$C],[$C]]"); want=0
+same_line "epic count: only closed sub-issues: 0" "epic count, all closed (got: $got)"
+got=$(count_of "[[$C,$C],[$C,$C],[$O]]"); want=1
+same_line "epic count: the open one is on the last page: 1, not 0" "epic count, open on last page (got: $got)"
+got=$(count_of "[[]]"); want=0
+same_line "epic count: a sub-issue-less epic: 0" "epic count, no sub-issue (got: $got)"
+got=$(count_of ""); want=
+same_line "epic count: when gh printed nothing, the count prints nothing rather than 0" "epic count on no input (got: $got)"
+
+# The merged pull requests of the base: the state command that lists the tasks they closed.
+grep -E '^    gh pr list --state merged --base develop ' "$WORK/notdefault" \
+  | sed -e "s/^.*--jq '//" -e "s/'\$//" >"$WORK/merged.jq"
+bcheck "the merged pull requests' jq program was found" test -s "$WORK/merged.jq"
+merged_lines() { # merged_lines <JSON array of pull requests> → the lines the program prints
+  printf '%s' "$1" | jq -r -f "$WORK/merged.jq" 2>&1
+}
+got=$(merged_lines '[{"number":9,"body":"Closes #4\n\nChecked."},{"number":8,"body":"No task."},{"number":7,"body":null},{"number":6,"body":"Closes #1\nCloses #2"}]')
+want='merged PR #9 closes #4
+merged PR #6 closes #1,#2'
+same_line "merged pull requests: one line for each that closes a task, none for the others" "merged pull requests (got: $got)"
 
 # Base equal to the default branch, or no origin/HEAD at all: the brief of today, to the byte.
 printf '%s\n' '{"mode":"integrated","base_branch":"develop"}' >"$REPO/.claude/workflow.json"

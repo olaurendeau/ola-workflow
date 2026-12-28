@@ -13,6 +13,7 @@ To take the state back, one line per item, bounded:
 {{/base_default}}
 {{#base_not_default}}
     gh pr list --state open --json number,headRefOid,labels,closingIssuesReferences,body --jq '.[] | "PR #\(.number) \(.headRefOid) \(if any(.labels[]; .name == "RFR") then "RFR" else "-" end) closes \(if (.closingIssuesReferences | length) > 0 then [.closingIssuesReferences[].number | "#\(.)"] else [(.body // "") | scan("Closes #([0-9]+)") | "#\(.[0])"] end | join(","))"'
+    gh pr list --state merged --base {{base}} --limit 30 --json number,body --jq '.[] | [(.body // "") | scan("Closes #([0-9]+)") | "#\(.[0])"] as $c | select(($c | length) > 0) | "merged PR #\(.number) closes \($c | join(","))"'
 {{/base_not_default}}
 
 That is the open epics, the open tasks with their epic, and the open pull requests with
@@ -23,6 +24,11 @@ comment at this stage: read the detail when you pick an item up.
 {{base}} is not the default branch of the repository ({{default_branch}}), so GitHub links no
 pull request to the task it closes: `closingIssuesReferences` is empty. The command above
 reads the `Closes #<task>` lines of the description instead, whenever that list is empty.
+
+The last command lists the latest pull requests merged into {{base}} and the tasks they close. The human
+may have merged while no coordinator was there, so a task that is still open in the second command's
+output and is closed by one of them is a merge nobody followed up: close it as described under
+the merge command below.
 {{/base_not_default}}
 
 Create each task as a sub-issue of its epic, with the `--parent <epic>` option of the issue
@@ -93,12 +99,13 @@ Whoever merged, the human or the coordinator, the coordinator closes the task ri
     gh issue close <task> --comment "Closed by #<N>, merged into {{base}}."
 
 It then closes the epic when no open task has it as its parent. The first command prints the
-epic of the task (nothing when it has none), the second counts the open tasks left under it:
+epic of the task (nothing when it has none), the second counts the open sub-issues of that epic,
+every page of them, whatever their number:
 
     gh issue view <task> --json parent --jq '.parent.number // empty'
-    gh issue list --label task --state open --limit 100 --json number,parent --jq '[.[] | select(.parent.number == <epic>)] | length'
+    gh api --paginate --slurp "repos/{owner}/{repo}/issues/<epic>/sub_issues?per_page=100" | jq '[.[][] | select(.state == "open")] | length'
 
-When it prints 0, close the epic with a comment that names the last pull request:
+When it prints 0 (and when it prints nothing, the command failed: run it again, do not close), close the epic with a comment that names the last pull request:
 
     gh issue close <epic> --comment "Last task closed by #<N>."
 {{/base_not_default}}
