@@ -393,6 +393,87 @@ for badglob in '"/docs/**"' '"../x"'; do
   rm -rf "$WORK/r6" "$WORK/r6.git"
 done
 
+# --- A base that is not the default branch: the task is closed by the coordinator ----------
+# `Closes #N` acts only on the default branch of the repository, which the clone knows as
+# origin/HEAD (no network). Only when it resolves to another branch than the base does the
+# Merging section say who closes the task, and the state command read the body of the PR.
+set_origin_head() { # set_origin_head <branch>, or nothing to remove it
+  if [ $# -gt 0 ]; then
+    git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$1"
+  else
+    git -C "$REPO" symbolic-ref --delete refs/remotes/origin/HEAD 2>/dev/null
+  fi
+}
+CLOSE_LINE='Whoever merged, the human or the coordinator, the coordinator closes the task right after, with a comment that cites the pull request:'
+BODY_FLAG='closingIssuesReferences,body --jq'
+OLD_STATE_CMD='    gh pr list --state open --json number,headRefOid,labels,closingIssuesReferences --jq '"'"'.[] | "PR #\(.number) \(.headRefOid) \(if any(.labels[]; .name == "RFR") then "RFR" else "-" end) closes \([.closingIssuesReferences[].number | "#\(.)"] | join(","))"'"'"
+
+printf '%s\n' '{"mode":"integrated","base_branch":"develop"}' >"$REPO/.claude/workflow.json"
+set_origin_head master
+run_brief
+cp "$WORK/bout" "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the paragraph that has the coordinator close the task is printed" \
+  grep -qxF -- "$CLOSE_LINE" "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the state command reads the body of the pull request" \
+  grep -qF -- "$BODY_FLAG" "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the default branch is named" \
+  grep -qF -- 'only acts on the default branch of the repository, master' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the command that closes the epic reads the parent of the task" \
+  grep -qE '^    gh issue view <task> --json parent ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the epic is closed only when no open task has it as parent" \
+  grep -qE '^    gh issue list --label task --state open .*--json number,parent .*select\(\.parent\.number == <epic>\)' "$WORK/notdefault"
+
+# The jq program of the state command, taken out of the brief and run on a sample.
+jq_of_state_command() { # the program between `--jq '` and the closing quote of the pull request listing
+  grep -F -- "$BODY_FLAG" "$1" | sed -e "s/^.*--jq '//" -e "s/'\$//"
+}
+jq_of_state_command "$WORK/notdefault" >"$WORK/state.jq"
+bcheck "the state command's jq program was found" test -s "$WORK/state.jq"
+state_line() { # state_line <json of one pull request> → the line the program prints
+  printf '[%s]' "$1" | jq -r -f "$WORK/state.jq" 2>&1
+}
+same_line() { # same_line <ok label> <ko label>: $got is $want
+  if [ "$got" = "$want" ]; then ok "$1"; else ko "$2"; fi
+}
+PR='"number":7,"headRefOid":"abc","labels":[]'
+want='PR #7 abc - closes #12'
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[],"body":"Short.\n\nCloses #12\n\nChecked."}')
+same_line "no closing reference and a body saying Closes #12: closes #12" "empty closingIssuesReferences, body Closes #12 (got: $got)"
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[{"number":5},{"number":6}],"body":"Closes #12"}')
+want='PR #7 abc - closes #5,#6'
+same_line "closing references given: those, not the body" "closing references given (got: $got)"
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[],"body":null}')
+want='PR #7 abc - closes '
+same_line "a null body and no reference: closes nothing" "null body (got: $got)"
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[],"body":"No task here."}')
+same_line "a body with no Closes line and no reference: closes nothing" "body without Closes (got: $got)"
+got=$(state_line '{"number":8,"headRefOid":"def","labels":[{"name":"RFR"}],"closingIssuesReferences":[],"body":"Closes #3\nCloses #4"}')
+want='PR #8 def RFR closes #3,#4'
+same_line "the RFR label and two Closes lines in the body" "RFR and two Closes (got: $got)"
+
+# Base equal to the default branch, or no origin/HEAD at all: the brief of today, to the byte.
+printf '%s\n' '{"mode":"integrated","base_branch":"develop"}' >"$REPO/.claude/workflow.json"
+set_origin_head
+run_brief
+cp "$WORK/bout" "$WORK/no-origin-head"
+set_origin_head develop
+run_brief
+if [ "$RC" = 0 ] && cmp -s "$WORK/bout" "$WORK/no-origin-head"; then
+  ok "base equal to origin/HEAD: the brief is the one of a clone with no origin/HEAD, to the byte"
+else
+  ko "base equal to origin/HEAD changed the brief"
+fi
+bcheck "without origin/HEAD: neither the paragraph nor the body in the state command, and the state command of today" \
+  bash -c '! grep -qF -- "$1" "$3" && ! grep -qF -- "$2" "$3" && grep -qxF -- "$4" "$3"' _ "$CLOSE_LINE" "$BODY_FLAG" "$WORK/no-origin-head" "$OLD_STATE_CMD"
+# No base_branch in the profile: it is origin/HEAD itself, so it is the default branch.
+printf '%s\n' '{"mode":"integrated"}' >"$REPO/.claude/workflow.json"
+set_origin_head master
+run_brief
+bcheck "no base_branch, origin/HEAD on master: the base is the default branch, nothing is added" \
+  bash -c '! grep -qF -- "$1" "$3" && ! grep -qF -- "$2" "$3"' _ "$CLOSE_LINE" "$BODY_FLAG" "$WORK/bout"
+set_origin_head
+printf '%s\n' '{"mode":"integrated"}' >"$REPO/.claude/workflow.json"
+
 # --- No text in the script ---------------------------------------------------------------
 # Once the words are in brief/, nothing stops one from coming back into the script a line at
 # a time. Four rules, read on the script with its comments removed:
