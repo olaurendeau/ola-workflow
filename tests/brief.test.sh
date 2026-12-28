@@ -393,6 +393,104 @@ for badglob in '"/docs/**"' '"../x"'; do
   rm -rf "$WORK/r6" "$WORK/r6.git"
 done
 
+# --- --role: the brief of a role is the full brief minus the sections it does not read ----
+# The table lives in the script; the proof lives here, role by role, on profiles of every
+# shape: the brief of a role has to be the full brief with exactly the sections the role
+# does not read cut out — computed here from the full brief, with its own awk, not from the
+# script's table.
+cut_sections() { # cut_sections <file> <heading>... → the file without those `## ` sections
+  local file=$1 h
+  shift
+  local pat=""
+  for h in "$@"; do pat="$pat${pat:+|}^## $h"; done
+  awk -v pat="$pat" '/^## / { skip = (pat != "" && $0 ~ pat) } !skip' "$file"
+}
+role_brief() { # role_brief <dir> <args...> → RC, $WORK/rout, $WORK/rerr
+  local d=$1
+  shift
+  env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$@" "$d" >"$WORK/rout" 2>"$WORK/rerr"
+  RC=$?
+}
+role_expect() { # role_expect <label> <dir> <role> <heading>... → the role's brief is the full one minus them
+  local label=$1 d=$2 role=$3
+  shift 3
+  env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$d" >"$WORK/rfull" 2>/dev/null
+  cut_sections "$WORK/rfull" "$@" >"$WORK/rwant"
+  role_brief "$d" --role "$role"
+  if [ "$RC" = 0 ] && [ ! -s "$WORK/rerr" ] && [ -s "$WORK/rwant" ] && cmp -s "$WORK/rwant" "$WORK/rout"; then
+    ok "$label"
+  else
+    ko "$label (exit $RC; stderr: $(tr '\n' '|' <"$WORK/rerr"))"
+  fi
+}
+printf '%s\n' '{"mode":"integrated","security":{"paths":["hooks/**","bin/**"]},"merge":{"sensitive_paths":["bin/**"]}}' >"$REPO/.claude/workflow.json"
+printf '%s\n' '{"mode":"discreet","base_branch":"trunk","security":{"paths":["bin/**"]}}' \
+  >"$WORK/home/.claude/workflow-profiles/github.com/someone/drepo/profile.json"
+for fixture in "$REPO:integrated, security paths declared" "$DREPO:discreet"; do
+  fdir=${fixture%%:*}
+  fname=${fixture#*:}
+  for role in developer pr-reviewer product-designer design-reviewer; do
+    role_expect "--role $role, $fname: no Security review, no Merging" "$fdir" "$role" 'Security review' 'Merging'
+  done
+  role_expect "--role security-reviewer, $fname: no Merging, no Design" "$fdir" security-reviewer 'Merging' 'Design'
+  env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$fdir" >"$WORK/rfull" 2>/dev/null
+  for role in architect coordinator; do
+    role_brief "$fdir" --role "$role"
+    if [ "$RC" = 0 ] && [ -s "$WORK/rfull" ] && cmp -s "$WORK/rfull" "$WORK/rout"; then
+      ok "--role $role, $fname: the bytes of the brief without --role"
+    else
+      ko "--role $role, $fname: differs from the brief without --role"
+    fi
+  done
+done
+# The cut is a cut: the sections are there for the roles that read them, and absent for the others.
+role_brief "$REPO" --role developer
+if grep -q '^## Design' "$WORK/rout" && grep -q '^## Escalation' "$WORK/rout" && grep -q '^## Memory' "$WORK/rout" \
+   && ! grep -q '^## Security review' "$WORK/rout" && ! grep -q '^## Merging' "$WORK/rout"; then
+  ok "--role developer keeps Design, Escalation and Memory, and has neither Security review nor Merging"
+else
+  ko "--role developer: the sections kept or cut are not the ones declared"
+fi
+role_brief "$REPO" --role security-reviewer
+if grep -q '^## Security review' "$WORK/rout" && grep -q '^## Escalation' "$WORK/rout" \
+   && ! grep -q '^## Design' "$WORK/rout" && ! grep -q '^## Merging' "$WORK/rout"; then
+  ok "--role security-reviewer keeps Security review, and has neither Design nor Merging"
+else
+  ko "--role security-reviewer: the sections kept or cut are not the ones declared"
+fi
+# Without a directory the working directory is read, as it is without --role.
+role_brief "$REPO" --role developer
+cp "$WORK/rout" "$WORK/rdev"
+(cd "$REPO" && env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" --role developer >"$WORK/rout2" 2>"$WORK/rerr2")
+if [ -s "$WORK/rdev" ] && cmp -s "$WORK/rdev" "$WORK/rout2"; then
+  ok "--role <name> without a directory reads the working directory"
+else
+  ko "--role <name> without a directory does not read the working directory"
+fi
+# An unknown role, a missing name: refused with 2, the known roles listed, nothing on stdout.
+for bad in "--role nobody" "--role"; do
+  # shellcheck disable=SC2086
+  env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" $bad "$REPO" >"$WORK/rout" 2>"$WORK/rerr"
+  RC=$?
+  known=1
+  for role in architect coordinator design-reviewer developer pr-reviewer product-designer security-reviewer; do
+    grep -qw -- "$role" "$WORK/rerr" || known=
+  done
+  if [ "$RC" = 2 ] && [ ! -s "$WORK/rout" ] && [ -n "$known" ]; then
+    ok "'$bad' exits 2, prints nothing and lists the known roles"
+  else
+    ko "'$bad' (exit $RC; stdout $(wc -c <"$WORK/rout" | tr -d ' ') bytes; stderr: $(tr '\n' '|' <"$WORK/rerr"))"
+  fi
+done
+# Refused before the profile is looked at: a role that does not exist is no brief to print.
+env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" --role nobody "$WORK/home" >"$WORK/rout" 2>"$WORK/rerr"
+if [ $? = 2 ] && grep -q 'nobody' "$WORK/rerr"; then
+  ok "an unknown role is refused with 2 even where no profile applies"
+else
+  ko "an unknown role is not refused first"
+fi
+printf '%s\n' '{"mode":"integrated"}' >"$REPO/.claude/workflow.json"
+
 # --- No text in the script ---------------------------------------------------------------
 # Once the words are in brief/, nothing stops one from coming back into the script a line at
 # a time. Four rules, read on the script with its comments removed:
