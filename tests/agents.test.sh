@@ -1548,6 +1548,9 @@ forbid_key preview '(npm run dev|yarn dev|pnpm dev|rails server|https?://localho
 # (agents/coordinator.md, on reading a link) names the tool and runs nothing.
 forbid_key forge '\bglab [a-z]|merge_request\.|GITLAB_TOKEN' \
   'a GitLab command or token'
+# The production branch, and how a pull request to each branch is merged, are the project's: a
+# prompt that names the keys has decided for every project. The brief says what this profile asks.
+forbid_key branches 'branches\.production|merge\.method' 'a production branch or a merge method'
 forbid_key escalation_extra 'escalation_extra' 'the escalation list itself'
 # Who approves each step is the project's: a prompt that names the key, or a value of it, has
 # decided for every project. The prompts cite the brief, which says what this profile asks.
