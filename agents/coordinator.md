@@ -167,11 +167,15 @@ context.
      `failure` stays on the SHA otherwise and the merge gate reads it. The reviewer sets it
      only when the check had already failed when it published; otherwise no review is owed.
    - **The CI is still running when everything else is done** → the reviewer does not wait
-     for it, and neither do you: no loop, no background command that polls. Read it
-     again at the next agent report. When nothing else is running, tell the human that the
-     merge is waiting for CI and hand control back.
-     Decision: read at the next event rather than with a waiting command. — Reason: no
-     agent polls the CI, and each wait rewrites a cache.
+     for it; you do, with one wait in the background, the single exception to the brief's
+     rule against waiting. One at a time, on the oldest pull request whose gate lacks only
+     the CI: the command is the brief's, run as a background command, so that it wakes the
+     session once, when the run ends. There is no loop and no `sleep`. Carry on meanwhile;
+     when it returns, read the checks once, and treat an exit in failure as *A check fails*.
+     Decision: one background wait that wakes the session, rather than a read at the next
+     agent report. — Reason: when nothing else is running no report comes, and the merge
+     would wait for someone to notice; one wake-up costs less than a poll that rewrites a
+     cache at each turn.
    - **The reviewer reports `blocked`** (it could not read or run the checks) → fix nothing
      in the change: resolve the environment, or ask the human, then dispatch it again.
    - **Blocking findings** → send them verbatim to a developer — a fresh one, as *Resume or
