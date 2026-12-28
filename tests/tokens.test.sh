@@ -333,6 +333,19 @@ untouched "$INTEGRATED" "$C" "gh issue comment 3 --body-file - <<'EOF'"$'\n'"   
 untouched "$INTEGRATED" "$C" "echo gh pr merge 12"
 untouched "$INTEGRATED" "$C" "grep -rn 'gh pr merge' brief"
 untouched "$INTEGRATED" "$C" "# gh pr merge 12"
+# A comment runs nothing, whatever follows its `;`: this one fails when the `#` rule is gone.
+untouched "$INTEGRATED" "$C" "gh pr view 12 # ; gh pr merge 12"
+# The usual body of a pull request or of a review: a here-document in a command substitution
+# in double quotes, with a lone double quote in the text and the forms in code spans (#310).
+BODY_Q=$'"$(cat <<\'EOF\'\nIl a dit "ok et rien d autre\nLe merge passe par `gh pr merge 12 --squash` puis `gh api repos/o/r/statuses/'"$SHA"$'` -f state=success\ngh pr merge 12 --squash\nEOF\n)"'
+untouched "$INTEGRATED" "$C" "gh pr create --title t --body $BODY_Q"
+untouched "$INTEGRATED" "$R" "gh pr review 12 --comment --body $BODY_Q"
+untouched "$INTEGRATED" "$R" "gh pr create --title t --body $BODY_Q && gh pr view 1"
+# What follows the substitution is a command again, and a substitution runs its commands.
+denied "$INTEGRATED" "$C" "gh pr create --title t --body $BODY_Q && $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr create --title t --body \"\$($MERGE)\"" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr create --title t --body \"un \\\"x\" && $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$R" "gh pr create --title t --body $BODY_Q && $STATUS" "gh api repos/{owner}/{repo}/statuses/<SHA> -f state=<success|failure>"
 untouched "$INTEGRATED" "$C" "git commit -m 'fix gh pr merge'"
 # The exact form is still elevated, beside a profile with the forge named.
 elevated merge "$GITHUB" "$C" "$MERGE"

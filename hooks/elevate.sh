@@ -108,14 +108,15 @@ ola_profile_path "$cwd" >/dev/null 2>&1 || exit 0
 # words, printed as "<prefix>|<the rest of its line>"; nothing when there is none. Command
 # position is the start, or after `&&`, `||`, `;`, `|`, `&`, a newline, `(` or a backtick,
 # with assignments, `!` and `if`, `then`, `time`… in front. What is in single or double
-# quotes, after a `#`, or in the body of a here-document is text, not a command. It reads
+# quotes, after a `#`, or in the body of a here-document is text, not a command; a `$(` inside
+# double quotes is code again, up to its `)`. It reads
 # words, it runs nothing, and a miss costs what it always cost: a 403.
 command_at() {
   printf '%s\n' "$command_line" | awk -v prefixes="$(IFS='|'; printf '%s' "$*")" '
     BEGIN {
       n = split(prefixes, P, "|"); sq = sprintf("%c", 39); dq = "\""
       re = "[ \t;&|()<>`\"\\\\" sq "].*$"
-      cmd = 1; q = ""; term = ""; cont = 0; assign = 0
+      cmd = 1; q = ""; term = ""; cont = 0; assign = 0; sp = 0; depth = 0
       split("then do else elif if while until ! time exec command builtin nohup env", K, " ")
       for (k in K) KW[K[k]] = 1
     }
@@ -135,11 +136,22 @@ command_at() {
         if (q == sq) { if (c == sq) q = ""; i++; continue }
         if (q == dq) {
           if (c == "\\") { i += 2; continue }
+          if (c == "$" && substr(line, i + 1, 1) == "(") {
+            # A command substitution inside double quotes is code again, up to its own `)`:
+            # a quote in the text of a here-document in it must not close these quotes.
+            sp++; SD[sp] = depth; depth = 0; q = ""; cmd = 1; assign = 0; i += 2; continue
+          }
           if (c == dq) q = ""
           i++; continue
         }
         if (c == "\\") { if (i == len) cont = 1; i += 2; continue }
         if (c == " " || c == "\t") { assign = 0; i++; continue }
+        if (sp > 0 && c == "(") { depth++; cmd = 1; assign = 0; i++; continue }
+        if (sp > 0 && c == ")") {
+          if (depth > 0) depth--
+          else { depth = SD[sp]; sp--; q = dq }
+          i++; continue
+        }
         if (c == ";" || c == "&" || c == "|" || c == "(" || c == "`") { cmd = 1; assign = 0; i++; continue }
         if (c == sq || c == dq) { q = c; if (!assign) cmd = 0; i++; continue }
         if (c == "#" && (i == 1 || substr(line, i - 1, 1) ~ /[ \t;&|(]/)) break
