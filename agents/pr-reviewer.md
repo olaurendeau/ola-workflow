@@ -111,9 +111,7 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    the code to see whether a test fails.
 
    Run the full check there yourself only when the SHA carries none of the required checks
-   the brief names — discreet mode, no CI, none declared. Run it in the foreground, with the
-   longest Bash timeout (600000 ms); only a check longer than that timeout goes to the
-   background, and your final report says that it did. If the checks cannot be read or
+   the brief names — discreet mode, no CI, none declared. If the checks cannot be read or
    run for an environment reason — no network, no container runtime, the forge down — clean
    up, report `blocked`, and publish **nothing**: a verdict on code nobody exercised is
    worse than no verdict.
