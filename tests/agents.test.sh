@@ -1325,9 +1325,23 @@ case $prr in
     ok "pr-reviewer: after a previous failure the existing confirmation stands" ;;
   *) ko "pr-reviewer: nothing says a previous failure keeps the existing confirmation" ;;
 esac
-case $prr in
-  *'No previous status'*'full review'*) ok "pr-reviewer: no previous status means a full review" ;;
+# No previous status: the SHA was perhaps never reviewed to the end (a cancelled CI), so
+# nothing is confirmed. The bullet is cut out, to be read alone: the sentence that
+# follows it says "full review" too, for a head with no previous review at all.
+nostatus=${prr#*'No previous status'}
+nostatus=${nostatus%%'The **delta**'*}
+case $nostatus in
+  *'the confirmation does not apply'*'full review of the whole change'*) ok "pr-reviewer: no previous status means a full review" ;;
   *) ko "pr-reviewer: nothing says that no previous status means a full review" ;;
+esac
+case $nostatus in
+  *'confirmation above stands'*) ko "pr-reviewer: with no previous status the confirmation above is kept, which reviews nothing" ;;
+  *) ok "pr-reviewer: with no previous status the confirmation above is not kept" ;;
+esac
+case $prr in
+  *'Previous status `success`'*'carrying the suggestions the previous review held'*'Previous status `failure`'*)
+    ok "pr-reviewer: a confirmation after a previous success carries the suggestions of that review" ;;
+  *) ko "pr-reviewer: a confirmation after a previous success drops the suggestions of that review" ;;
 esac
 case $prr in
   *'confirmation sans relecture, diff inchange depuis <SHA 7>'*'confirmation without review, diff unchanged since <SHA 7>'*)
@@ -2964,6 +2978,12 @@ if [ "$out" = "exit 0" ]; then
 else
   ko "behaviour: merge-tree on a plain catch-up says: $out"
 fi
+# A comparison that "differs" exits 1 and prints a `<` or `>` line: not just any exit other
+# than 0, which a command that fails (exit 2, nothing compared) would satisfy as well.
+differs() { # differs <conf_run output>
+  case $1 in *"exit 1") ;; *) return 1 ;; esac
+  printf '%s\n' "$1" | grep -q '^[<>]'
+}
 out=$(conf_run "$ident_cmd" "$reviewed" "$caught_up")
 if [ "$out" = "exit 0" ]; then
   ok "behaviour: a catch-up leaves the request's change identical, nothing is printed"
@@ -2971,7 +2991,7 @@ else
   ko "behaviour: the comparison on a catch-up says: $(printf '%s' "$out" | head -c 200)"
 fi
 out=$(conf_run "$ident_cmd" "$reviewed" "$fix_a")
-if [ "$out" != "exit 0" ]; then
+if differs "$out"; then
   ok "behaviour: a fix on top of the catch-up is not a confirmation"
 else
   ko "behaviour: the comparison prints nothing for a catch-up plus a fix"
@@ -2982,7 +3002,7 @@ for setting in "color.diff always" "color.ui always" "diff.external true"; do
   out_catch=$(conf_run "$ident_cmd" "$reviewed" "$caught_up")
   out_fix=$(conf_run "$ident_cmd" "$reviewed" "$fix_a")
   gitq config --unset "${setting%% *}"
-  if [ "$out_catch" = "exit 0" ] && [ "$out_fix" != "exit 0" ]; then
+  if [ "$out_catch" = "exit 0" ] && differs "$out_fix"; then
     ok "behaviour: the confirmation comparison tells a catch-up from a fix under $setting"
   else
     ko "behaviour: under $setting the confirmation comparison says '$out_catch' for a catch-up and '$out_fix' for a fix"
@@ -3007,7 +3027,7 @@ fi
 # The same catch-up, whose resolution touches a line of the request: the comparison prints
 # something, so the diff is not unchanged and nothing is confirmed without review.
 out=$(conf_run "$ident_cmd" "$reviewed_conflict" "$resolved")
-if [ "$out" != "exit 0" ]; then
+if differs "$out"; then
   ok "behaviour: a catch-up resolving a conflict on a line of the request changes the patch-id"
 else
   ko "behaviour: the comparison prints nothing for a catch-up that resolved a conflict on a line of the request"

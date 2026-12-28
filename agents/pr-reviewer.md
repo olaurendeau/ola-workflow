@@ -74,15 +74,17 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    - Previous status `success` on the reviewed SHA — read it with the statuses command of
      the brief, on `<reviewed SHA>`, the state of the review status the brief names — and both
      conditions hold: you read no file of the change. The comment takes the confirmation
-     form with no finding to carry, and the status is `success`, with the description of
-     step 8 for a confirmation without review. A required check failed on the head still
+     form, carrying the suggestions the previous review held and no blocking finding, as it
+     had none, and the status is `success`, with the description of step 8 for a
+     confirmation without review. A required check failed on the head still
      makes it `failure`, as step 8 says for any confirmation.
    - Previous status `failure`: the confirmation above applies unchanged. It carries the
      open findings and stays `failure` while one is open: a delta review of a diff that has
      not changed would reach the same verdict for the price of a review.
-   - No previous status — none was written, the status cannot be read, or in discreet mode,
-     where the forge is not read — the rule does not apply: the confirmation above stands
-     when it holds, a full review when there is no previous review.
+   - No previous status — none was written (a review whose CI was cancelled, say), the
+     status cannot be read, or in discreet mode, where the forge is not read: nothing says
+     the reviewed SHA was reviewed to the end, so the confirmation does not apply. Make a
+     full review of the whole change (steps 4 and 6), as for a head with no previous review.
 
    The **delta** is what the request's own change looks like at the head compared with the
    SHA you reviewed, the base branch's changes left out.
