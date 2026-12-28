@@ -65,7 +65,7 @@ is also what validates it — point your editor at it:
 | `check` | `full` (what CI runs), `affected` (the subset), `cleanup` |
 | `slots` | how parallel agents avoid colliding on ports, databases and containers: one per developer, and one or more for reviewers, each running a review at the same time |
 | `pr` | `max_lines`, `exclude`, `title` |
-| `merge` | `required_checks`, `review_status`, `sensitive_paths`, `sensitive_patterns`; the last two may be replaced by `approval.merge.human_when`, and are refused beside `approval.merge` |
+| `merge` | `required_checks`, `review_status`, `sensitive_paths`, `sensitive_patterns`; the last two may be replaced by `approval.merge.human_when`, and are refused beside `approval.merge`. `behind`: `never` (the default: a pull request behind its base catches up first) or `no-common-file` (it is merged as it is when it merges without conflict, shares no file with what the base received since their merge base, and the base's own head is green). `areas_ignore`: globs that do not count as a common file under `no-common-file`, e.g. `["docs/**"]`; a conflict under them still refuses |
 | `approval` | who approves each step, `human` or `agent`: `design`, `architecture`, `merge` (also `{ "human_when": { "paths", "patterns" } }`) and `release` — see [Approval](#approval) |
 | `security` | `paths`: the globs whose change gets a security review beside the code review; none, and nobody is dispatched |
 | `commands` | per-command `allow_args` / `deny_args` rules the brief states — nothing applies them yet |

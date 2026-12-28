@@ -1189,6 +1189,20 @@ ap_check '{"mode": "integrated", "approval": {"merge": "human"}, "merge": {"sens
   'profile: Invalid profile: `approval.merge` and `merge.sensitive_*` are both set; keep only one.' \
   'approval.merge "human" beside merge.sensitive_patterns is refused'
 
+# --- merge.behind and merge.areas_ignore: a pull request behind its base, against the real schema ---
+for v in never no-common-file; do
+  ap_check "{\"mode\": \"integrated\", \"merge\": {\"behind\": \"$v\"}}" '' "merge.behind: \"$v\" is accepted"
+done
+ap_check '{"mode": "integrated", "merge": {"behind": "always"}}' \
+  'profile/merge/behind: Invalid profile: `merge.behind` must be "never" or "no-common-file" (got: "always").' \
+  'merge.behind: "always" is refused with the exact message'
+ap_check '{"mode": "integrated", "merge": {"areas_ignore": ["docs/**", "front/.maestro/**"]}}' '' \
+  'merge.areas_ignore: an array of strings is accepted'
+ap_check '{"mode": "integrated", "merge": {"areas_ignore": "docs/**"}}' 'profile/merge/areas_ignore: expected array, got string' \
+  'merge.areas_ignore: a bare string is refused'
+ap_check '{"mode": "integrated", "merge": {"areas_ignore": [1]}}' 'profile/merge/areas_ignore[0]: expected string, got integer' \
+  'merge.areas_ignore: a non-string element is refused'
+
 # --- Bad usage ------------------------------------------------------------------------
 rc 2 "usage: no command" -- "$CLI"
 rc 2 "usage: unknown command" -- "$CLI" frobnicate

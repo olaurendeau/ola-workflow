@@ -24,7 +24,18 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 — read as What stops you says, since `gh pr checks` cannot{{/tokens_on}}:
 {{#merge_required_checks_absent}}- check: (none declared){{/merge_required_checks_absent}}{{required_checks_list}}
 - status {{review_status}} successful on that same SHA
+{{#merge_behind_never}}
 - the branch is not behind {{base}}
+{{/merge_behind_never}}
+{{#merge_behind_rule}}
+- the branch is not behind {{base}}, or all of these hold, after `git fetch -q`:
+  - it merges without conflict: `git merge-tree --write-tree origin/{{base}} <SHA>` exits 0
+  - no file is both in what the pull request changes and in what {{base}} received since their merge base{{#areas_declared}}, apart from the paths of `merge.areas_ignore`{{/areas_declared}}: this prints nothing
+
+        comm -12 <(git diff --name-only --no-renames origin/{{base}}...<SHA> --{{areas_pathspec}} | sort) <(git diff --name-only --no-renames $(git merge-base origin/{{base}} <SHA>) origin/{{base}} --{{areas_pathspec}} | sort)
+
+  - the required checks are green on {{base}}'s own head, {{#tokens_on}}read as What stops you says{{/tokens_on}}{{#tokens_off}}read with the commands below{{/tokens_off}}; none declared means not green
+{{/merge_behind_rule}}
 {{#approval_merge_omitted}}
 - no file touched under: {{merge_sensitive_paths}}{{#merge_sensitive_paths_absent}}(none declared){{/merge_sensitive_paths_absent}}
 - no sensitive pattern in the patch
@@ -33,6 +44,16 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 - no file touched under: {{approval_merge_human_when_paths}}{{#approval_merge_human_when_paths_absent}}(none declared){{/approval_merge_human_when_paths_absent}}
 - no added line matching a pattern{{#approval_merge_human_when_patterns_absent}}: (none declared){{/approval_merge_human_when_patterns_absent}}{{#approval_merge_human_when_patterns_present}} of `ola-profile get approval.merge.human_when.patterns`{{/approval_merge_human_when_patterns_present}}
 {{/approval_merge_when}}
+{{#merge_behind_rule}}
+
+Accepted risk: the combined code is tested only once it is on {{base}}; the CI of the pull request ran on {{base}} as it was at its last push.
+{{#tokens_off}}
+
+The checks of {{base}}'s own head are read with these commands, <SHA> being `git rev-parse origin/{{base}}`; a check is a job of that name or a status of that context:
+
+{{sha_checks}}
+{{/tokens_off}}
+{{/merge_behind_rule}}
 
 {{#approval_merge_human}}
 Every pull request is the human's to merge: once the gate holds, add RFR and tell them;
@@ -79,7 +100,7 @@ review in, its findings verified, the suggestions sorted.
 
       gh label create RFR
 
-- No longer ready: remove it at once — a new head SHA, a branch behind {{base}}, a review that
+- No longer ready: remove it at once — a new head SHA, a branch behind {{base}}{{#merge_behind_rule}} that does not meet the rule above{{/merge_behind_rule}}, a review that
   blocks. A label left on an old SHA would have the human merge code nobody read.
 
       gh pr edit <N> --remove-label RFR

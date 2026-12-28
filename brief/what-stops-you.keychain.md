@@ -33,9 +33,7 @@ SHA is the full 40 characters:
   it is not your role being refused. Read a SHA's checks as its Actions jobs and its
   statuses:
 
-      gh api "repos/{owner}/{repo}/actions/runs?head_sha=<SHA>" --jq '.workflow_runs[] | "\(.id) \(.name) \(.status) \(.conclusion)"'
-      gh run view <run id> --json jobs --jq '.jobs[] | "\(.name) \(.status) \(.conclusion)"'
-      gh api repos/{owner}/{repo}/commits/<SHA>/status --jq '.statuses[] | "\(.context) \(.state)"'
+{{sha_checks}}
 
   A check is a job of that name or a status of that context. When several runs of one
   workflow are on that SHA, the most recent counts, as it does on GitHub. A check run by an
