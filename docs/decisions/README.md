@@ -45,3 +45,4 @@ number of the entry that replaces it), Date, Context, Decision, Consequences, Ev
 | [0018](0018-github-tokens-per-owner.md) | Les jetons GitHub, un jeu par propriétaire, avec repli sur l'ancienne clé | accepted | 2026-11-30 |
 | [0019](0019-github-write-probe-measured.md) | The GitHub write probe is `POST repos/<owner>/<repo>/pulls` with an empty body, measured | accepted | 2026-11-30 |
 | [0022](0022-a-model-changes-only-on-thresholds-set-before.md) | A model or an effort changes only on thresholds set before the measure, and the human decides | accepted | 2026-12-28 |
+| [0023](0023-a-pause-over-an-hour-offers-a-fresh-session.md) | A pause of more than an hour offers a fresh session, through a hook that never blocks | accepted | 2026-12-28 |

@@ -1612,6 +1612,13 @@ case $resume in
     ok "coordinator: resumes an agent only under 5 min, and otherwise starts a fresh one" ;;
   *) ko "coordinator: nothing limits SendMessage to an agent that reported less than 5 min ago" ;;
 esac
+# The hook of the pause (hooks/pause.sh) only adds a line to the context; the offer is the
+# coordinator's, in the human's language, before anything else, and the human's answer decides.
+case $resume in
+  *'hook'*'last reply'*'more than an hour'*'Before anything else'*'fresh session'*'/clear'*'Resume the state'*'forge is the memory'*'continuing here'*)
+    ok "coordinator: a hook saying the last reply is over an hour old makes it offer a fresh session first" ;;
+  *) ko "coordinator: nothing offers a fresh session when a hook says the last reply is over an hour old" ;;
+esac
 case $resume in
   *'developer: the task'*'the pull request'*'one slot from the brief'*'findings word for word'*)
     ok "coordinator: a fresh developer gets the task, the pull request, a slot and the findings" ;;
