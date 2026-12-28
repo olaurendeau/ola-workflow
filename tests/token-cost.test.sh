@@ -521,8 +521,23 @@ run --session s3 "$P"
   && ok "a session absent from every directory exits 2 and says so on stderr" \
   || ko "--session s3 exited $STATUS"
 
-run --session "$P"
+run "$P" --session
 [ "$STATUS" = 2 ] && ok "--session without a value exits 2" || ko "--session as last argument exited $STATUS"
+
+run --session s1/subagents/agent-a "$P"
+{ [ "$STATUS" = 2 ] && grep -q 'not a path' "$WORK/stderr"; } \
+  && ok "a session id with a / is refused: a subagent log is not a coordinator" \
+  || ko "--session s1/subagents/agent-a exited $STATUS"
+
+run --session "" "$P"
+{ [ "$STATUS" = 2 ] && grep -q 'empty' "$WORK/stderr"; } \
+  && ok "--session with an empty id exits 2, not the total of every session" \
+  || ko "--session '' exited $STATUS"
+
+run --session= "$P"
+{ [ "$STATUS" = 2 ] && grep -q 'empty' "$WORK/stderr"; } \
+  && ok "--session= with an empty id exits 2" \
+  || ko "--session= exited $STATUS"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total token-cost test(s) failed"

@@ -88,6 +88,7 @@ usage() {
 since=""
 until_=""
 session=""
+session_given=0
 dirs=""
 while [ $# -gt 0 ]; do
   case $1 in
@@ -99,9 +100,10 @@ while [ $# -gt 0 ]; do
     --session)
       [ $# -ge 2 ] || usage
       session=$2
+      session_given=1
       shift 2
       ;;
-    --session=*) session=${1#--session=}; shift ;;
+    --session=*) session=${1#--session=}; session_given=1; shift ;;
     --since=*) since=${1#--since=}; shift ;;
     --until=*) until_=${1#--until=}; shift ;;
     -h | --help) usage ;;
@@ -117,6 +119,11 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$dirs" ] || usage
 
+# An empty id would match nothing and fall back to every session without a word.
+if [ "$session_given" = 1 ] && [ -z "$session" ]; then
+  echo "${0##*/}: --session needs a session id, not an empty one" >&2
+  exit 2
+fi
 case $session in
   */*) echo "${0##*/}: a session id is a file name, not a path: $session" >&2; exit 2 ;;
 esac
