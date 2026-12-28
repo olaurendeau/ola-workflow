@@ -317,6 +317,11 @@ if [ "$tokens" != off ]; then
   owner=$(ola_github_owner_repo "$dir" 2>/dev/null) && owner=${owner%% *} || owner=""
 fi
 value owner "$owner"
+# The commands that read a SHA's checks: What stops you gives them when the tokens are on, and
+# Merging when a pull request behind its base is judged on the checks of the base's own head
+# and the tokens are off. One file, so that the two never say different things.
+sha_checks=$(render items/sha-checks && printf .) || exit 2
+value sha_checks "${sha_checks%$'\n.'}"
 owner_lacks_base_token() { [ -n "$1" ] && ! ola_github_token_which base "$1" >/dev/null; }
 flag base_token_missing owner_lacks_base_token "$owner"
 case $tokens in
@@ -438,6 +443,35 @@ if [ "$mode" = integrated ]; then
     value approval_merge_human_when_patterns_absent ""
     value approval_merge_human_when_patterns_present ""
   fi
+  # A pull request behind its base is merged as it is only when the profile says exactly
+  # `no-common-file`: any other value, the schema's refusals included, is read as `never`, the
+  # restrictive one. Read by one jq over the profile, as approval_state is, and not by `get`.
+  # The globs of areas_ignore become one pathspec exclusion each, as security.paths become
+  # `:(glob)` ones; a list that is no array of strings, or an element that is empty or holds an
+  # apostrophe (which would close the quotes) or a newline, is read as empty, and an empty list
+  # excludes nothing, which counts more files as common: the restrictive reading too. A glob
+  # the schema accepts and git refuses (`/docs/**`, `../x`) is no case for this guard: the printed
+  # command fails when a git diff fails, so the rule does not hold.
+  behind_rule=never
+  areas_pathspec=""
+  if file=$(ola_profile_path "$dir") && behind_read=$(jq -r -n "$OLA_PROFILE_GATE"'
+    | (.merge // {}) as $m
+    | if ($m | type) != "object" then "never"
+      elif $m.behind == "no-common-file" then "no-common-file"
+      else "never" end,
+      ($m.areas_ignore // [] | if type == "array" and all(.[]; type == "string"
+          and . != "" and (contains("\u0027") or contains("\n") | not))
+        then .[] else empty end)' "$file" 2>/dev/null); then
+    behind_rule=${behind_read%%$'\n'*}
+    if [ "$behind_rule" = no-common-file ] && [ "$behind_read" != "$behind_rule" ]; then
+      areas=${behind_read#*$'\n'}
+      while IFS= read -r glob; do areas_pathspec="$areas_pathspec ':(exclude,glob)$glob'"; done <<<"$areas"
+    fi
+  fi
+  flag merge_behind_rule [ "$behind_rule" = no-common-file ]
+  flag merge_behind_never [ "$behind_rule" != no-common-file ]
+  value areas_pathspec "$areas_pathspec"
+  flag areas_declared [ -n "$areas_pathspec" ]
   render memory.integrated
 else
   value profile_dir "$(ola_profile_dir "$dir")"

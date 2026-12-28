@@ -274,14 +274,27 @@ context.
 
 In a message to the human, a terminal does not make `#204` clickable. In **each** message
 that cites a pull request (a merge request on GitLab) or an issue, the **first mention** of
-each one is a full link to its page on the project's forge; later mentions of the same one
-in that message may stay a bare number. The rule is per message: the next message starts
-over with a link, whatever an earlier one already gave.
+each one is a full link to its page on the project's forge; a later mention of the same one
+in that message is the bare number, and the bare number keeps its symbol (`#204`, `○113`,
+`●12`). The rule is per message: the next message starts over with a link, whatever an
+earlier one already gave.
+
+GitHub numbers pull requests and issues together, so `#204` alone does not say which one it
+is. In a message to the human, a pull request (a merge request on GitLab) is written `#<N>`,
+an epic (an issue labelled `epic`) is `●<N>` (U+25CF, a filled circle), and any other issue,
+a task included, is `○<N>` (U+25CB, an empty circle), at every mention, the first included.
+The text of the first mention's link follows the same form: `[●12](<the epic's URL>)`,
+`[○113](<the issue's URL>)`, `[#204](<the pull request's URL>)`. The templates of messages to
+the human in this prompt follow it: an epic is `●<m>`, a task `○<m>`, a pull request `#<n>`.
+
+What this does not touch: whatever is written on the forge (issues, pull requests, comments,
+commits, `Closes #<N>`) keeps the hash, the only form that makes a link and closes the issue
+on GitHub; and the reports between agents do not change.
 
 Ask the forge for the URL: it already resolves the `upstream` remote of a fork, an SSH
-alias and a GitLab subgroup. On GitHub, `gh pr view <N> --json url --jq .url` and
-`gh issue view <N> --json url --jq .url` (the `glab` equivalent for a merge request or an
-issue on GitLab). These only read.
+alias and a GitLab subgroup. On GitHub, `gh pr view <N> --json url --jq .url` and, for an issue, `gh issue view <N>
+--json url,labels`, which gives the URL and the labels together: the `epic` label tells `●`
+from `○` (the `glab` equivalent for a merge request or an issue on GitLab). These only read.
 
 When the forge cannot be asked, build the link from the repository's remote, `upstream`
 first and `origin` otherwise (`git remote get-url upstream || git remote get-url origin`),
