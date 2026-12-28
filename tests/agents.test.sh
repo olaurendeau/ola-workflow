@@ -2663,6 +2663,46 @@ case $step7 in
   *) ko "coordinator: step 7 lacks one of the two reasons a pull request is the human's" ;;
 esac
 
+# Lever 2 of the epic on a base that moves: merging leaves the other pull requests behind, and
+# only the next one to merge catches up, when the gate requires it, after the rest of the gate.
+case $step7 in
+  *'another open pull request now behind the base branch'*|*'needs its developer to catch up'*)
+    ko "coordinator: step 7 still has every pull request left behind catch up after a merge" ;;
+  *) ok "coordinator: step 7 does not have every pull request left behind catch up" ;;
+esac
+case $step7 in
+  *'A pull request that merging left behind keeps its SHA, its review and its status; only its RFR label may change.'*'It catches up only when the merge gate requires it and it is the next to merge.'*)
+    ok "coordinator: step 7 leaves a pull request behind untouched until it is the next to merge" ;;
+  *) ko "coordinator: step 7 does not say a pull request left behind catches up only when it is the next to merge" ;;
+esac
+case $step7 in
+  *'After each merge, read the gate again'*'carries `RFR`'*'The RFR label'*) ok "coordinator: step 7 rereads the gate of each RFR pull request after a merge" ;;
+  *) ko "coordinator: step 7 does not reread the gate of each RFR pull request after a merge" ;;
+esac
+case $step7 in
+  *'The next to merge is the oldest open pull request'*'smallest number'*'everything else in the gate holds'*)
+    ok "coordinator: step 7 defines the next to merge" ;;
+  *) ko "coordinator: step 7 does not define the next pull request to merge" ;;
+esac
+# The catch-up is asked last: after the checks, the status, the security review and the suggestions.
+case $step7 in
+  *'Ask for the catch-up only once the rest of the gate holds'*'checks'*'status'*'security review'*'suggestions'*'never from a pull request whose review, checks or suggestions are not ready'*)
+    ok "coordinator: step 7 asks for the catch-up only after the rest of the gate" ;;
+  *) ko "coordinator: step 7 does not order the catch-up after the rest of the gate" ;;
+esac
+# The new head SHA is verified, not assumed: the gate is read again on it, and the merge is pinned to it.
+case $step7 in
+  *'the gate is read again on that SHA'*'the merge is pinned to that SHA only'*)
+    ok "coordinator: step 7 rereads the gate on the new head SHA and pins the merge to it" ;;
+  *) ko "coordinator: step 7 does not reread the gate on the new head SHA" ;;
+esac
+# When the human merges, the catch-up happens when RFR goes on, for the head pull request alone.
+case $step7 in
+  *"the human's to merge"*'catch up when you put `RFR` on it, for the next to merge only'*)
+    ok "coordinator: step 7 catches up the human's pull request when RFR goes on, the next to merge only" ;;
+  *) ko "coordinator: step 7 does not say when a pull request the human merges catches up" ;;
+esac
+
 # Design: where it is documented, where it is staged, and whether it may leave the machine.
 # Publishing an artifact sends the page to claude.ai, so in discreet mode it waits for the
 # human's yes — the brief says so, and says nothing about committing it to the repository.
