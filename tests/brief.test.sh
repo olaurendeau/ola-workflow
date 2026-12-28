@@ -426,6 +426,12 @@ bcheck "base develop, origin/HEAD on master: the epic count has no bound that co
   bash -c '! grep -E "^    gh .*(issues/<epic>/sub_issues|select\(\.parent\.number == <epic>\))" "$1" | grep -qE -- "--limit"' _ "$WORK/notdefault"
 bcheck "base develop, origin/HEAD on master: the state is also taken back from the merged pull requests of the base" \
   grep -qE '^    gh pr list --state merged --base develop ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the merged pull requests are sorted by update date, not by creation date" \
+  grep -qE '^    gh pr list --state merged --base develop .*--search "sort:updated-desc"' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the state of each task a merged pull request cites is read on the task itself" \
+  grep -qE '^    gh issue view <task> --json state --jq ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the open-task list, bounded, is not what says a cited task is open" \
+  bash -c '! grep -qF -- "still open in the second command" "$1"' _ "$WORK/notdefault"
 
 # The jq program of the state command, taken out of the brief and run on a sample.
 jq_of_state_command() { # the program between `--jq '` and the closing quote of the pull request listing
