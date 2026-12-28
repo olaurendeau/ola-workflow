@@ -3220,6 +3220,20 @@ case $step6 in
   *) ko "workflow-init: step 6 does not say a refused GitLab profile is valid" ;;
 esac
 
+# --- A throwaway probe file never lands in the worktree (#321) --------------------------
+# A `rm` inside the worktree waits for a permission nobody sees, and the agent stalls. The
+# rule is said before the Steps, where a role reads its constraints, in the two roles that
+# write probes: the developer, and the pr-reviewer, who is read-only on the code but still
+# runs commands that leave files. Squeezed: the sentence wraps in the role.
+for role in developer pr-reviewer; do
+  intro=$(awk '/^## Steps/{exit} {print}' "$ROOT/agents/$role.md" | tr -s '\n ' ' ')
+  case $intro in
+    *'throwaway probe file'*'scratchpad'*'`mktemp -d`'*'outside the worktree'*'never'*'in the worktree'*'`rm`'*'permission'*)
+      ok "$role: a throwaway probe file goes in the scratchpad or a mktemp -d, never in the worktree" ;;
+    *) ko "$role: the introduction does not send a throwaway probe file to the scratchpad or a mktemp -d, away from the worktree" ;;
+  esac
+done
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total agent test(s) failed"
   exit 1
