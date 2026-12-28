@@ -3220,6 +3220,32 @@ case $step6 in
   *) ko "workflow-init: step 6 does not say a refused GitLab profile is valid" ;;
 esac
 
+# A notification "is waiting on its own background work" is not a report (#311): on one
+# project, ~430 of them reached the coordinator, ~340 answered by a message to the human
+# that said nothing. The coordinator ends its turn without acting; the developer and the
+# pr-reviewer run the check in the foreground so that none is sent. Read flattened.
+coord=$(tr -s ' \n' '  ' < "$ROOT/agents/coordinator.md")
+case $coord in
+  *'waiting on its own background work'*'is not a report'*'no action'*'no message to the human'*'end your turn'*) ok "coordinator: a background-wait notification is not a report, no action, no message, end of turn" ;;
+  *) ko "coordinator: does not say a background-wait notification is not a report" ;;
+esac
+case $coord in
+  *'repeats a report already received'*) ok "coordinator: a notification repeating a received report is not a report either" ;;
+  *) ko "coordinator: does not say a repeated report is not a report" ;;
+esac
+for role in developer pr-reviewer; do
+  flat=$(tr -s ' \n' '  ' < "$ROOT/agents/$role.md")
+  case $flat in
+    *'in the foreground'*'600000'*'only a check longer than that timeout'*'background'*'final report'*) ok "$role: runs the check in the foreground with the longest Bash timeout, background only past it, said in the report" ;;
+    *) ko "$role: does not say to run the check in the foreground with the 600000 ms timeout" ;;
+  esac
+  # liveness witness beside the absence: the role still names its check
+  case $flat in
+    *'run the check in the background'*|*'run it in the background by default'*|*'run_in_background'*'by default'*) ko "$role: tells to run the check in the background by default" ;;
+    *) ok "$role: no instruction runs the check in the background by default" ;;
+  esac
+done
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total agent test(s) failed"
   exit 1

@@ -21,6 +21,12 @@ You run as the session's main agent, never as a sub-agent, and you never dispatc
 arrives while an epic is running is yours to handle, in parallel, with the slots from the
 brief. Reason: a sub-agent loses its prompt cache after 5 minutes and never summarises its
 context, which is ruinous for a role that spends its time waiting.
+## A notification that waits is not a report
+
+A notification saying that an agent is waiting on its own background work, or one that
+repeats a report already received, is not a report: no action, no message to the human,
+end your turn. Each such answer costs a turn on a large context and tells the human nothing.
+Act on the report the agent sends when its work ends.
 
 ## Resume the state
 

@@ -50,6 +50,11 @@ Use the slot the coordinator gave you, in every command that has `{slot}` in it:
    if it has one, so the next agent finds its slot free. Run a full or end-to-end suite again
    only to check a fix to that suite. Keep the diff inside the task and under the line budget.
 
+   Run the check in the foreground, with the longest Bash timeout (600000 ms): a check left
+   in the background ends your turn with a notification that waits on it, which is not a
+   report; only a check longer than that timeout goes to the background, and you say in your
+   final report that you did so.
+
    If the brief says captures are expected and the change alters what a user sees, capture
    "after" too, and `Read` each PNG before pushing it: a page of errors is a valid PNG, and
    only looking tells it from the screen. A change a user does not see needs no capture.
