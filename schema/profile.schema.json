@@ -94,7 +94,7 @@
           "errorMessage": "Invalid profile: `merge.behind` must be \"never\" or \"no-common-file\" (got: {value})."
         },
         "areas_ignore": {
-          "description": "Globs of paths that do not count as a common file when `merge.behind` is no-common-file: documentation, generated files. A conflict under them still refuses. Absent: an empty list. A list that is no array of strings, or an element holding an apostrophe, is read as empty.",
+          "description": "Globs of paths that do not count as a common file when `merge.behind` is no-common-file: documentation, generated files. A conflict under them still refuses. Absent: an empty list. A list that is no array of strings, or that holds an empty element, an apostrophe or a newline, is read as empty.",
           "type": "array",
           "items": { "type": "string" }
         },

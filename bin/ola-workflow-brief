@@ -449,7 +449,9 @@ if [ "$mode" = integrated ]; then
   # The globs of areas_ignore become one pathspec exclusion each, as security.paths become
   # `:(glob)` ones; a list that is no array of strings, or an element that is empty or holds an
   # apostrophe (which would close the quotes) or a newline, is read as empty, and an empty list
-  # excludes nothing, which counts more files as common: the restrictive reading too.
+  # excludes nothing, which counts more files as common: the restrictive reading too. A glob
+  # the schema accepts and git refuses (`/docs/**`, `../x`) is no case for this guard: the printed
+  # command fails when a git diff fails, so the rule does not hold.
   behind_rule=never
   areas_pathspec=""
   if file=$(ola_profile_path "$dir") && behind_read=$(jq -r -n "$OLA_PROFILE_GATE"'

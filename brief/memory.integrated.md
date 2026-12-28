@@ -30,9 +30,9 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 {{#merge_behind_rule}}
 - the branch is not behind {{base}}, or all of these hold, after `git fetch -q`:
   - it merges without conflict: `git merge-tree --write-tree origin/{{base}} <SHA>` exits 0
-  - no file is both in what the pull request changes and in what {{base}} received since their merge base{{#areas_declared}}, apart from the paths of `merge.areas_ignore`{{/areas_declared}}: this prints nothing
+  - no file is both in what the pull request changes and in what {{base}} received since their merge base{{#areas_declared}}, apart from the paths of `merge.areas_ignore`{{/areas_declared}}: this exits 0 and prints nothing
 
-        comm -12 <(git diff --name-only --no-renames origin/{{base}}...<SHA> --{{areas_pathspec}} | sort) <(git diff --name-only --no-renames $(git merge-base origin/{{base}} <SHA>) origin/{{base}} --{{areas_pathspec}} | sort)
+        pr_files=$(git diff --name-only --no-renames origin/{{base}}...<SHA> --{{areas_pathspec}}) && base_files=$(git diff --name-only --no-renames $(git merge-base origin/{{base}} <SHA>) origin/{{base}} --{{areas_pathspec}}) && comm -12 <(printf '%s' "$pr_files" | sort) <(printf '%s' "$base_files" | sort)
 
   - the required checks are green on {{base}}'s own head, {{#tokens_on}}read as What stops you says{{/tokens_on}}{{#tokens_off}}read with the commands below{{/tokens_off}}; none declared means not green
 {{/merge_behind_rule}}

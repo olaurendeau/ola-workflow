@@ -222,8 +222,8 @@ printf '%s\n' '{"mode":"integrated"}' >"$REPO/.claude/workflow.json"
 BEHIND_RULE_LINE='- the branch is not behind trunk, or all of these hold, after `git fetch -q`:'
 BEHIND_PLAIN_LINE='- the branch is not behind trunk'
 BEHIND_MERGE_LINE='  - it merges without conflict: `git merge-tree --write-tree origin/trunk <SHA>` exits 0'
-BEHIND_FILE_LINE='  - no file is both in what the pull request changes and in what trunk received since their merge base, apart from the paths of `merge.areas_ignore`: this prints nothing'
-BEHIND_FILE_LINE_NOAREAS='  - no file is both in what the pull request changes and in what trunk received since their merge base: this prints nothing'
+BEHIND_FILE_LINE='  - no file is both in what the pull request changes and in what trunk received since their merge base, apart from the paths of `merge.areas_ignore`: this exits 0 and prints nothing'
+BEHIND_FILE_LINE_NOAREAS='  - no file is both in what the pull request changes and in what trunk received since their merge base: this exits 0 and prints nothing'
 BEHIND_CHECKS_LINE="  - the required checks are green on trunk's own head, read as What stops you says; none declared means not green"
 BEHIND_RISK='Accepted risk: the combined code is tested only once it is on trunk; the CI of the pull request ran on trunk as it was at its last push.'
 BEHIND_RFR_LINE='- No longer ready: remove it at once — a new head SHA, a branch behind trunk that does not meet the rule above, a review that'
@@ -264,23 +264,25 @@ done
 bcheck "no-common-file prints the plain line no more" bash -c '! grep -qxF -- "$1" "$2"' _ "$BEHIND_PLAIN_LINE" "$WORK/merging"
 bcheck "no-common-file: the base of the profile everywhere, never a main" merging_lacks 'main'
 bcheck "no-common-file without areas_ignore: no pathspec in the two lists, and no mention of the key" \
-  bash -c 'grep -qF -- "origin/trunk...<SHA> -- |" "$1" && grep -qF -- ") origin/trunk -- |" "$1" && ! grep -qF areas_ignore "$1"' _ "$WORK/merging"
+  bash -c 'grep -qF -- "origin/trunk...<SHA> --)" "$1" && grep -qF -- ") origin/trunk --)" "$1" && ! grep -qF areas_ignore "$1"' _ "$WORK/merging"
 bcheck "no-common-file with tokens on: the checks are read as What stops you says" \
   bash -c '! grep -qF "gh run view" "$1"' _ "$WORK/merging"
 
 merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_ignore":["docs/**","front/.maestro/**"]}}'
 bcheck "areas_ignore: the file line names the key" merging_has "$BEHIND_FILE_LINE"
 bcheck "areas_ignore: one exclude per glob, in both lists" \
-  grep -qxF -- "        comm -12 <(git diff --name-only --no-renames origin/trunk...<SHA> -- ':(exclude,glob)docs/**' ':(exclude,glob)front/.maestro/**' | sort) <(git diff --name-only --no-renames \$(git merge-base origin/trunk <SHA>) origin/trunk -- ':(exclude,glob)docs/**' ':(exclude,glob)front/.maestro/**' | sort)" "$WORK/merging"
-for areas in '"docs/**"' '[1]' '["docs/**", 1]' '["it'"'"'s"]' '["docs/**", "a'"'"'b"]' '{"a":"b"}' '[]'; do
+  grep -qxF -- "        pr_files=\$(git diff --name-only --no-renames origin/trunk...<SHA> -- ':(exclude,glob)docs/**' ':(exclude,glob)front/.maestro/**') && base_files=\$(git diff --name-only --no-renames \$(git merge-base origin/trunk <SHA>) origin/trunk -- ':(exclude,glob)docs/**' ':(exclude,glob)front/.maestro/**') && comm -12 <(printf '%s' \"\$pr_files\" | sort) <(printf '%s' \"\$base_files\" | sort)" "$WORK/merging"
+for areas in '"docs/**"' '[1]' '["docs/**", 1]' '[""]' '["docs/**", ""]' '["a\nb"]' '["it'"'"'s"]' '["docs/**", "a'"'"'b"]' '{"a":"b"}' '[]'; do
   merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_ignore":'"$areas"'}}'
   bcheck "areas_ignore $areas is read as empty: no pathspec, no mention of the key" \
-    bash -c 'grep -qF -- "origin/trunk...<SHA> -- |" "$1" && ! grep -qF "exclude" "$1" && ! grep -qF areas_ignore "$1"' _ "$WORK/merging"
+    bash -c 'grep -qF -- "origin/trunk...<SHA> --)" "$1" && ! grep -qF "exclude" "$1" && ! grep -qF areas_ignore "$1"' _ "$WORK/merging"
 done
 
 merging_of '{"mode":"integrated","base_branch":"trunk","github_tokens":"off","merge":{"behind":"no-common-file"}}'
 bcheck "tokens off: the clause carries the reading commands of What stops you" \
   bash -c 'grep -qF "gh run view <run id>" "$1" && grep -qF "commits/<SHA>/status" "$1" && grep -qF "actions/runs?head_sha=<SHA>" "$1"' _ "$WORK/merging"
+bcheck "tokens off: the clause says the checks are read with the commands below" \
+  merging_has "  - the required checks are green on trunk's own head, read with the commands below; none declared means not green"
 merging_of '{"mode":"integrated","base_branch":"trunk","github_tokens":"off"}'
 bcheck "tokens off without the rule: no reading commands in Merging" merging_lacks 'gh run view'
 
@@ -315,7 +317,7 @@ fi
 brief_commands() { # brief_commands <profile json> → $WORK/rule.merge_tree, $WORK/rule.comm
   merging_of "$1" || return 1
   sed -n 's/^  - it merges without conflict: `\(.*\)` exits 0$/\1/p' "$WORK/merging" >"$WORK/rule.merge_tree"
-  sed -n 's/^        \(comm -12 .*\)$/\1/p' "$WORK/merging" >"$WORK/rule.comm"
+  sed -n 's/^        \(pr_files=.*\)$/\1/p' "$WORK/merging" >"$WORK/rule.comm"
   [ "$(wc -l <"$WORK/rule.merge_tree" | tr -d ' ')" = 1 ] && [ "$(wc -l <"$WORK/rule.comm" | tr -d ' ')" = 1 ]
 }
 GIT_ID=(-c user.email=t@example.com -c user.name=t)
@@ -339,7 +341,7 @@ rule_holds() { # rule_holds <repo> <pr branch> → 0 when the printed commands s
   git -C "$r" fetch -q origin
   sha=$(git -C "$r" rev-parse "$2")
   (cd "$r" && bash -c "$(sed "s/<SHA>/$sha/g" "$WORK/rule.merge_tree")" >/dev/null 2>&1) || return 1
-  out=$(cd "$r" && bash -c "$(sed "s/<SHA>/$sha/g" "$WORK/rule.comm")")
+  out=$(cd "$r" && bash -c "$(sed "s/<SHA>/$sha/g" "$WORK/rule.comm")" 2>/dev/null) || return 1
   [ -z "$out" ]
 }
 # scenario <repo> <what the PR changes> <what trunk receives> — each a "file:sed program"
@@ -376,6 +378,20 @@ scenario r5 a.txt 's/seven/pr/' b.txt 's/x/base/'
 git -C "$WORK/r5" mv a.txt renamed.txt && git -C "$WORK/r5" "${GIT_ID[@]}" commit -q -m rename && git -C "$WORK/r5" push -q origin trunk 2>/dev/null
 brief_commands "$RULE_PROFILE" || ko "witness: the rule commands are not extracted from the brief"
 if rule_holds "$WORK/r5" pr; then ko "rule: the base renames a file the pull request edits, it holds"; else ok "rule: the base renames a file the pull request edits, it does not hold"; fi
+
+# A glob the schema accepts and git refuses makes both diffs fail with nothing on stdout: the
+# printed command must then fail, not print nothing while a file is shared.
+for badglob in '"/docs/**"' '"../x"'; do
+  brief_commands '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_ignore":['"$badglob"']}}' \
+    || ko "witness: the rule commands with areas_ignore $badglob are not extracted from the brief"
+  scenario r6 a.txt 's/one/pr/' a.txt 's/seven/base/'
+  if rule_holds "$WORK/r6" pr; then
+    ko "rule: a common file, areas_ignore $badglob refused by git, it holds"
+  else
+    ok "rule: a common file, areas_ignore $badglob refused by git, it does not hold"
+  fi
+  rm -rf "$WORK/r6" "$WORK/r6.git"
+done
 
 # --- No text in the script ---------------------------------------------------------------
 # Once the words are in brief/, nothing stops one from coming back into the script a line at
