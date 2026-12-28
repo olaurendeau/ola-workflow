@@ -2676,11 +2676,11 @@ case $step7 in
   *) ko "coordinator: step 7 does not say a pull request left behind catches up only when it is the next to merge" ;;
 esac
 case $step7 in
-  *'After each merge, read the gate again'*'carries `RFR`'*'The RFR label'*) ok "coordinator: step 7 rereads the gate of each RFR pull request after a merge" ;;
+  *'After every merge on the base branch, whoever made it'*'read the gate again'*'carries `RFR`'*'The RFR label'*) ok "coordinator: step 7 rereads the gate of each RFR pull request after a merge" ;;
   *) ko "coordinator: step 7 does not reread the gate of each RFR pull request after a merge" ;;
 esac
 case $step7 in
-  *'The next to merge is the oldest open pull request'*'smallest number'*'everything else in the gate holds'*)
+  *'The next to merge is the head of its own queue: the oldest open pull request in it'*'smallest number'*'everything else in the gate holds'*)
     ok "coordinator: step 7 defines the next to merge" ;;
   *) ko "coordinator: step 7 does not define the next pull request to merge" ;;
 esac
@@ -2698,10 +2698,29 @@ case $step7 in
 esac
 # When the human merges, the catch-up happens when RFR goes on, for the head pull request alone.
 case $step7 in
-  *"the human's to merge"*'catch up when you put `RFR` on it, for the next to merge only'*)
-    ok "coordinator: step 7 catches up the human's pull request when RFR goes on, the next to merge only" ;;
+  *"the human's to merge"*'catch up when you put `RFR` on it, for the head of the human'*'queue only'*)
+    ok "coordinator: step 7 catches up the human's pull request when RFR goes on, the head of its queue only" ;;
   *) ko "coordinator: step 7 does not say when a pull request the human merges catches up" ;;
 esac
+
+# A merge on the base is a merge whoever made it: the human's, another session's, as much as the
+# coordinator's own, noticed at the next event.
+case $step7 in
+  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next event'*)
+    ok "coordinator: step 7 rereads the RFR gates after any merge on the base, whoever made it" ;;
+  *) ko "coordinator: step 7 rereads the RFR gates only after the coordinator's own merges" ;;
+esac
+# Two queues, each with its own head: a pull request waiting for the human never stops the
+# coordinator's merges, nor the reverse.
+case $step7 in
+  *'two queues, each with its own head: the pull requests you merge, and the pull requests the human merges'*'never stops your merges, nor the reverse'*)
+    ok "coordinator: step 7 keeps two queues, the human's never stops the coordinator's" ;;
+  *) ko "coordinator: step 7 does not separate the coordinator's queue from the human's" ;;
+esac
+# The file wraps near 92 columns: step 7 has no line much wider.
+wide=$(awk '/^7\. \*\*Merge\*\*/{on=1} on && /^8\. /{exit} on && length > 95' "$ROOT/agents/coordinator.md" | wc -l | tr -d ' ')
+if [ "$wide" = 0 ]; then ok "coordinator: step 7 wraps near 92 columns"
+else ko "coordinator: step 7 has $wide line(s) over 95 columns"; fi
 
 # Design: where it is documented, where it is staged, and whether it may leave the machine.
 # Publishing an artifact sends the page to claude.ai, so in discreet mode it waits for the
