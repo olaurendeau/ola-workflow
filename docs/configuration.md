@@ -72,7 +72,7 @@ is also what validates it — point your editor at it:
 | `branches` | `production`: the branch where a release arrives, when it is not the base — see [Production branch](#production-branch) |
 | `check` | `full` (what CI runs), `affected` (the subset), `cleanup` |
 | `slots` | how parallel agents avoid colliding on ports, databases and containers: one per developer, and one or more for reviewers, each running a review at the same time |
-| `pr` | `max_lines`, `exclude`, `title` |
+| `pr` | `max_lines`, `exclude`, `title`. `exclude` may list the test files, so that a task is not held to the limit by the tests that prove it; tasks are sized to about 75 % of `max_lines`, to leave room for review fixes |
 | `merge` | `required_checks`, `review_status`, `sensitive_paths`, `sensitive_patterns`; the last two may be replaced by `approval.merge.human_when`, and are refused beside `approval.merge`. `behind`: `never` (the default: a pull request behind its base catches up first) or `no-common-file` (it is merged as it is when it merges without conflict, shares no file with what the base received since their merge base, and the base's own head is green). `areas_ignore`: globs that do not count as a common file under `no-common-file`, e.g. `["docs/**"]`; a conflict under them still refuses. `method`: `base` and `production`, each `squash` (the default) or `merge` — see [Production branch](#production-branch) |
 | `approval` | who approves each step, `human` or `agent`: `design`, `architecture`, `merge` (also `{ "human_when": { "paths", "patterns" } }`) and `release` — see [Approval](#approval) |
 | `security` | `paths`: the globs whose change gets a security review beside the code review; none, and nobody is dispatched |
