@@ -33,6 +33,13 @@ remote URL anyway, which any `git remote -v` shows: use a credential helper.
 No profile means no effect: the hook exits 0 and the agents offer to run
 `/ola-workflow:workflow-init`, the skill that writes one.
 
+After a pause of more than an hour the prompt cache is gone, and the next turn rewrites the
+whole context. In a project with a profile, the hook `hooks/pause.sh` (`UserPromptSubmit`)
+reads the timestamp of the last reply in the session's log; past one hour, it adds one line to
+the context, and the coordinator offers you to continue in a fresh session, where the forge
+gives the state back. It never blocks your prompt, and says nothing when the log, `jq` or the
+profile is missing. Why: [decision 0023](decisions/0023-a-pause-over-an-hour-offers-a-fresh-session.md).
+
 ### Writing the first one
 
 ```

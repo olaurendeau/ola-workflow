@@ -60,6 +60,12 @@ without a specialist. And do not pretend a specialist did it.
 
 ## Resume or start fresh
 
+When a hook adds a line saying that the last reply of this session was more than an hour
+ago, the cache of the whole session is gone and this turn rewrote it. Before anything else,
+offer the human, in their language, to continue in a fresh session: `/clear`, then *Resume
+the state*, since the forge is the memory and nothing is lost. Their answer decides, and
+continuing here stays possible. The hook never blocks the prompt, so the offer is yours.
+
 An agent that has been idle for more than 5 minutes has lost its prompt cache: resuming it
 rewrites its whole context, about 130k tokens, where a fresh agent starts at about 6k. So
 send a follow-up with `SendMessage` to an agent **only if its last report arrived less than
