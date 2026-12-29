@@ -120,6 +120,23 @@ not rewritten under itself while it works. For an ordinary session, name another
 What changes between the two modes — memory, writes to the forge, merge — is in
 [discreet mode](discreet-mode.md).
 
+### A profile behind its base
+
+In integrated mode the profile is a file of the repository, so a checkout behind its base
+reads an old one. `ola-workflow-brief` fetches the base (`git fetch origin <base>`, bounded,
+silent when offline, never a failure of the brief) and compares `.claude/workflow.json` with
+the one of `origin/<base>`: when they differ it says so at the top, with the keys that
+differ; when it cannot compare (no remote, base or profile not found) it says that in one
+line. Discreet mode is not concerned: its profile is outside the repository.
+
+Two environment variables, read by the brief only:
+
+- `OLA_WORKFLOW_FETCH_TIMEOUT` is the bound of that fetch, in seconds (10 by default; a
+  value that is not a number is ignored).
+- `OLA_WORKFLOW_NO_FETCH`, when not empty, keeps the brief off the network: the base is read
+  as the clone already knows it. The test suites set it, because they render the brief
+  against remotes that no test should reach.
+
 ### Captures
 
 A pull request that changes what a user sees can show it. The profile's `preview` says how

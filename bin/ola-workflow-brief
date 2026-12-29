@@ -222,6 +222,50 @@ for pair in $MISSING; do
   printf -v line '  %s → %s' "${pair%%=*}" "${pair#*=}"
   missing_lines="${missing_lines:+$missing_lines$'\n'}$line"
 done
+# A checkout behind its base reads an old profile, and so gives an old brief. In integrated mode
+# the profile is a file of the repository: after a fetch cut short (a silent failure offline, and
+# never a failure of the brief), it is compared with the one of origin/<base>. Discreet mode keeps
+# its profile outside the repository, which no checkout can lag.
+drift_keys=""
+profile_unknown=""
+if [ "$mode" = integrated ]; then
+  fetch_timeout=${OLA_WORKFLOW_FETCH_TIMEOUT:-10}
+  case $fetch_timeout in '' | *[!0-9]*) fetch_timeout=10 ;; esac
+  rel=$(git -C "$(dirname "$profile")" rev-parse --show-prefix 2>/dev/null) || rel=""
+  remote_profile=""
+  # OLA_WORKFLOW_NO_FETCH, when not empty, keeps the brief off the network: the suites set it.
+  if [ -z "${OLA_WORKFLOW_NO_FETCH:-}" ] && [ -n "$(git -C "$dir" remote get-url origin 2>/dev/null)" ]; then
+    GIT_TERMINAL_PROMPT=0 git -C "$dir" fetch -q origin "+refs/heads/$base:refs/remotes/origin/$base" \
+      </dev/null >/dev/null 2>&1 &
+    fetch_pid=$!
+    waited=0
+    while kill -0 "$fetch_pid" 2>/dev/null; do
+      if [ "$waited" -ge $((fetch_timeout * 5)) ]; then
+        kill "$fetch_pid" 2>/dev/null
+        break
+      fi
+      sleep 0.2
+      waited=$((waited + 1))
+    done
+    wait "$fetch_pid" 2>/dev/null
+  fi
+  remote_profile=$(git -C "$dir" show "refs/remotes/origin/$base:$rel$(basename "$profile")" 2>/dev/null) || remote_profile=""
+  if [ -z "$remote_profile" ] || ! drift_keys=$(jq -r --slurpfile local "$profile" '
+        def flat($p): if type == "object" and length > 0
+                      then to_entries[] | .key as $k | .value | flat($p + [$k])
+                      else {key: ($p | join(".")), value: .} end;
+        def table: reduce flat([]) as $e ({}; .[$e.key] = $e.value);
+        ($local[0] | table) as $a | (. | table) as $b
+        | (($a | keys) + ($b | keys) | unique)[] | . as $k
+        | select(($a | has($k)) != ($b | has($k)) or $a[$k] != $b[$k])
+        | "  " + $k' <<<"$remote_profile" 2>/dev/null); then
+    drift_keys=""
+    profile_unknown=1
+  fi
+fi
+flag profile_drift [ -n "$drift_keys" ]
+value drift_keys "$drift_keys"
+flag profile_unknown [ -n "$profile_unknown" ]
 value profile "$profile"
 value mode "$mode"
 flag schema_mismatch [ -n "$schema_mismatch" ]
