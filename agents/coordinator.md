@@ -273,7 +273,7 @@ context.
    branch, whoever made it (you, the human, another session), read the gate again for each
    open pull request that carries `RFR`, and take the label off the ones that no longer hold
    it, as the brief's *The RFR label* says. A merge you did not make is noticed at your next
-   event, and the same reading follows.
+   agent report, and the same reading follows.
 
    A pull request that merging left behind keeps its SHA, its review and its status; only its
    RFR label may change. It catches up only when the merge gate requires it and it is the next

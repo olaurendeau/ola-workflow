@@ -2797,9 +2797,9 @@ case $step7 in
 esac
 
 # A merge on the base is a merge whoever made it: the human's, another session's, as much as the
-# coordinator's own, noticed at the next event.
+# coordinator's own, noticed at the next agent report, never at a notification that waits.
 case $step7 in
-  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next event'*)
+  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next agent report'*)
     ok "coordinator: step 7 rereads the RFR gates after any merge on the base, whoever made it" ;;
   *) ko "coordinator: step 7 rereads the RFR gates only after the coordinator's own merges" ;;
 esac
