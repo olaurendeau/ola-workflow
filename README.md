@@ -114,6 +114,7 @@ Each step says what you should see, and what to do when you do not, in
 | Configure a project | [Configuration](docs/configuration.md) |
 | Know what GitHub enforces and what it does not | [GitHub tokens](docs/github-tokens.md) |
 | Know which model each agent runs on | [Models](docs/models.md) |
+| See how a model or an effort is judged before it changes | [Measurement](docs/measurement.md) |
 | Understand why a rule is what it is | [Decision log](docs/decisions/README.md) |
 | See how plugin agents are identified, as measured | [Agent identity](docs/agent-identity.md) |
 | Work on the plugin itself | [Contributing](docs/contributing.md) |

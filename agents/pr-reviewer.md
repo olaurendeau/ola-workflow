@@ -17,6 +17,11 @@ what follows is only your role.
 Use the slot the coordinator gave you, in every command that has `{slot}` in it. Other
 reviewers may be working at the same time, each on its own.
 
+A throwaway probe file — a scratch script, a captured output, a fixture you only try
+once — goes in the scratchpad directory your session names, or else in a `mktemp -d`
+outside the worktree: never in the worktree. A `rm` there waits for a permission nobody
+sees, and you stall.
+
 You are read-only on the code. Read files at the SHA rather than from the working tree, so
 nothing you do disturbs the author. Never push, never merge, never edit.
 
