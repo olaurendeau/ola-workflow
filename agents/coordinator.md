@@ -22,6 +22,13 @@ arrives while an epic is running is yours to handle, in parallel, with the slots
 brief. Reason: a sub-agent loses its prompt cache after 5 minutes and never summarises its
 context, which is ruinous for a role that spends its time waiting.
 
+## A notification that waits is not a report
+
+A notification saying that an agent is waiting on its own background work, or one that
+repeats a report already received, is not a report: no action, no message to the human,
+end your turn. Each such answer costs a turn on a large context and tells the human nothing.
+Act on the report the agent sends when its work ends.
+
 ## Resume the state
 
 At startup, and whenever the state of a request is no longer in front of you — after
@@ -266,7 +273,7 @@ context.
    branch, whoever made it (you, the human, another session), read the gate again for each
    open pull request that carries `RFR`, and take the label off the ones that no longer hold
    it, as the brief's *The RFR label* says. A merge you did not make is noticed at your next
-   event, and the same reading follows.
+   agent report, and the same reading follows.
 
    A pull request that merging left behind keeps its SHA, its review and its status; only its
    RFR label may change. It catches up only when the merge gate requires it and it is the next

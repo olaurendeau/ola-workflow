@@ -2797,9 +2797,9 @@ case $step7 in
 esac
 
 # A merge on the base is a merge whoever made it: the human's, another session's, as much as the
-# coordinator's own, noticed at the next event.
+# coordinator's own, noticed at the next agent report, never at a notification that waits.
 case $step7 in
-  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next event'*)
+  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next agent report'*)
     ok "coordinator: step 7 rereads the RFR gates after any merge on the base, whoever made it" ;;
   *) ko "coordinator: step 7 rereads the RFR gates only after the coordinator's own merges" ;;
 esac
@@ -3401,6 +3401,19 @@ step6=$(awk '/^6\. \*\*Validate/{on=1} on && /^7\. /{exit} on' "$ROOT/skills/wor
 case $step6 in
   *'`forge: gitlab`'*'refuses'*'profile is valid'*) ok "workflow-init: step 6 says a refused GitLab profile is the plugin's refusal, not the profile's" ;;
   *) ko "workflow-init: step 6 does not say a refused GitLab profile is valid" ;;
+esac
+
+# A notification "is waiting on its own background work" is not a report (#311): on one
+# project, ~430 of them reached the coordinator, ~340 answered by a message to the human
+# that said nothing. The coordinator ends its turn without acting. Read flattened.
+coord=$(tr -s ' \n' '  ' < "$ROOT/agents/coordinator.md")
+case $coord in
+  *'waiting on its own background work'*'is not a report'*'no action'*'no message to the human'*'end your turn'*) ok "coordinator: a background-wait notification is not a report, no action, no message, end of turn" ;;
+  *) ko "coordinator: does not say a background-wait notification is not a report" ;;
+esac
+case $coord in
+  *'repeats a report already received'*) ok "coordinator: a notification repeating a received report is not a report either" ;;
+  *) ko "coordinator: does not say a repeated report is not a report" ;;
 esac
 
 # A task is sized under the limit, not at it (#314): on a project that sized to the limit, a
