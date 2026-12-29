@@ -53,6 +53,23 @@ C12 #313: the header says the profile cannot be compared with origin/<base>
 C15 #313: the header says the profile cannot be compared with origin/<base>
 C16 #313: the header says the profile cannot be compared with origin/<base>
 #
+# #319: "Keeping context small", printed by every case, names the coordinator's one exception to the
+# rule against waiting on CI: a single background gh run watch. C13 and C14 refuse, so they do not change.
+C01 #319: Keeping context small names the coordinator's one background wait on CI
+C02 #319: Keeping context small names the coordinator's one background wait on CI
+C03 #319: Keeping context small names the coordinator's one background wait on CI
+C04 #319: Keeping context small names the coordinator's one background wait on CI
+C05 #319: Keeping context small names the coordinator's one background wait on CI
+C06 #319: Keeping context small names the coordinator's one background wait on CI
+C07 #319: Keeping context small names the coordinator's one background wait on CI
+C08 #319: Keeping context small names the coordinator's one background wait on CI
+C09 #319: Keeping context small names the coordinator's one background wait on CI
+C10 #319: Keeping context small names the coordinator's one background wait on CI
+C11 #319: Keeping context small names the coordinator's one background wait on CI
+C12 #319: Keeping context small names the coordinator's one background wait on CI
+C15 #319: Keeping context small names the coordinator's one background wait on CI
+C16 #319: Keeping context small names the coordinator's one background wait on CI
+#
 # #314: "A reviewable pull request" adds a line: never remove a test to get under the limit.
 # Every case renders that section.
 C01 #314: A reviewable pull request says never to remove a test to get under the limit
