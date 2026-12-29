@@ -265,6 +265,14 @@ printed, and the value each template reads.
   `{{#name}}…{{/name}}` keeps what it encloses when the value is not empty. A name the script
   never declares stops the brief whole, naming the file.
 - A new value is computed in `bin/ola-workflow-brief`, never in a template.
+- `ola-workflow-brief --role <name> [dir]` prints the brief of one role, without the sections that
+  role never reads: the developer, pr-reviewer, product-designer and design-reviewer
+  without *Security review* and *Merging*, the security-reviewer without *Merging* and *Design*,
+  the architect and the coordinator without anything less. Without `--role`, or with
+  `--role coordinator`, the output is the same, byte for byte. A role the script does not
+  know is refused with exit 2, and the roles are listed. The table is in the script;
+  [decision 0021](decisions/0021-the-brief-per-role.md) says why. A section left out is
+  there to read by running the command without `--role`.
 - A change to `brief/` is merged by the human, like a change to `bin/`: it is what every
   agent is told.
 

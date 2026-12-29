@@ -30,6 +30,17 @@ for inherited in $(compgen -e); do
   case $inherited in OLA_BRIEF_*) unset "$inherited" ;; esac
 done
 
+# --role <name> [dir]: the brief of one role, which leaves out the sections that role never
+# reads. A bare --role, with no name, is read as an unknown role and refused below.
+role=
+role_given=
+if [ "${1:-}" = --role ]; then
+  role_given=1
+  role=${2:-}
+  shift
+  [ $# -gt 0 ] && shift
+fi
+
 dir=${1:-$PWD}
 
 # get <key> [default]
@@ -56,6 +67,26 @@ render() { # render <section> → brief/<section>.md, or the end of the brief
 unreadable() {
   render refusals/unreadable >&2
   exit 1
+}
+
+# The table of the roles is here and nowhere else: a section is named once, by the word of its
+# own render, and a role absent from the table is refused, before any profile is looked at.
+# Without --role, or for the coordinator, nothing is left out.
+skipped=
+if [ -n "$role_given" ]; then
+  case $role in
+    developer | pr-reviewer | product-designer | design-reviewer) skipped=" security-review merging " ;;
+    security-reviewer) skipped=" merging design " ;;
+    architect | coordinator) ;;
+    *)
+      export OLA_BRIEF_role="$role"
+      render refusals/unknown-role >&2
+      exit 2
+      ;;
+  esac
+fi
+shows() { # shows <section> → 0 unless the role leaves it out
+  case $skipped in *" $1 "*) return 1 ;; esac
 }
 
 profile=$(ola_profile_path "$dir") || {
@@ -222,7 +253,7 @@ fi
 value pathspec "$pathspec"
 flag security_declared [ -n "$security_paths" ]
 flag security_none [ -z "$security_paths" ]
-render security-review; echo
+shows security-review && { render security-review; echo; }
 value pr_max_lines "$(with_default pr.max_lines 1000)"
 read_key pr.exclude join
 flag title_conventional [ "$(with_default pr.title conventional)" = conventional ]
@@ -414,12 +445,12 @@ if [ "$mode" = integrated ]; then
   stage_id=$(ola_profile_id "$dir" 2>/dev/null) || stage_id=$(basename "$(ola_profile_toplevel "$dir" 2>/dev/null || printf '%s' "$dir")")
   value stage_id "$stage_id"
   value home "$HOME"
-  render design.integrated
+  shows design && render design.integrated
 else
   value profile_dir "$(ola_profile_dir "$dir")"
-  render design.discreet
+  shows design && render design.discreet
 fi
-echo
+shows design && echo
 
 if [ "$mode" = integrated ]; then
   # Each required check is one line of the list; declared empty is a blank line, not a
@@ -484,6 +515,7 @@ if [ "$mode" = integrated ]; then
   value areas_pathspec "$areas_pathspec"
   flag areas_declared [ -n "$areas_pathspec" ]
   render memory.integrated
+  shows merging && render merging.integrated
 else
   value profile_dir "$(ola_profile_dir "$dir")"
   # Discreet mode gives no command a stronger token, so with the tokens on GitHub refuses a
