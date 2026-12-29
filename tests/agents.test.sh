@@ -1811,10 +1811,42 @@ case $step4 in
     ok "coordinator: step 4 records a Decision on the epic when the profile itself leaves the architecture to the workflow" ;;
   *) ko "coordinator: step 4 does not record that the workflow approved the architecture" ;;
 esac
+# A CI still running is waited for once, in the background, by the coordinator alone: one
+# wait at a time, on the oldest pull request whose gate lacks only the CI, which wakes the
+# session when it ends (#319). The old rule, read it at the next agent report, is gone.
 case $step6 in
-  *'CI is still running'*'does not wait'*'neither do you'*'next agent report'*'tell the human'*'merge is waiting for CI'*)
-    ok "coordinator: reads a running CI again at the next agent report, and tells the human the merge waits" ;;
-  *) ko "coordinator: says nothing of what to do when the CI is still running at merge time" ;;
+  *'does not wait'*'neither do you'*'next agent report'*) ko "coordinator: step 6 still says to read a running CI at the next agent report" ;;
+  *) ok "coordinator: step 6 no longer defers a running CI to the next agent report" ;;
+esac
+case $step6 in
+  *'CI is still running'*'one wait'*'in the background'*'oldest pull request'*'gate'*'only the CI'*'wakes'*'once'*'no loop'*'sleep'*'once'*'A check fails'*)
+    ok "coordinator: waits once for a running CI, in the background, on the oldest pull request waiting only for it" ;;
+  *) ko "coordinator: says nothing of the single background wait for a running CI" ;;
+esac
+# A SHA carries several runs (CI, PR title): the wait is on the run of the workflow that holds the
+# gate's required checks, found by the jobs of the runs of that SHA; with none declared, the
+# longest-running run (#319, review).
+case $step6 in
+  *'CI is still running'*'required checks'*'jobs'*'no required check'*'longest-running'*)
+    ok "coordinator: waits on the run that carries the required checks, else the longest-running one" ;;
+  *) ko "coordinator: does not say which of the runs of a SHA to wait on" ;;
+esac
+# main's #300 keeps a pull request that falls behind on its SHA until its checks pass: a request
+# that lacks only the CI and the catch-up after it is waited on too, or the session goes silent
+# when A merges while B's CI is still running (#319, review).
+case $step6 in
+  *'CI is still running'*'lacks only the CI'*'the catch-up after it'*'There is no loop'*)
+    ok "coordinator: the wait also counts a request that lacks only the CI and the catch-up after it" ;;
+  *) ko "coordinator: a request that lacks only the CI and the catch-up is neither waited on nor caught up" ;;
+esac
+row=$(grep -F 'The checks are still running when everything else is done' "$ROOT/docs/walkthrough.md")
+case $row in
+  *'needs only the CI'*'only the CI and the catch-up after it'*) ok "walkthrough: the CI row counts the request that lacks only the CI and the catch-up" ;;
+  *) ko "walkthrough: the CI row ignores a request that lacks only the CI and the catch-up" ;;
+esac
+case $step6 in
+  *'merge is waiting for CI'*) ko "coordinator: step 6 still tells the human the merge is waiting for CI" ;;
+  *) ok "coordinator: step 6 no longer hands control back for a running CI" ;;
 esac
 case $step6 in
   *'rerun'*'green'*'confirmation'*'failure'*)
@@ -2505,6 +2537,26 @@ for pair in "integrated:$integrated" "discreet:$discreet"; do
       *) ko "$mode: the context rule '$rule' is missing from the brief" ;;
     esac
   done
+done
+
+# The brief names the exception, and its command, so the rule against waiting stays whole for
+# every other role.
+for text in "$integrated" "$discreet"; do
+  case $text in
+    *'No busy-waiting on CI'*'exception'*'coordinator'*'background'*'gh run watch <run id> --exit-status'*'Never a loop'*'sleep'*)
+      ok "brief: names the coordinator's one background wait and its command" ;;
+    *) ko "brief: does not name the coordinator's exception to the busy-wait rule, nor its command" ;;
+  esac
+done
+
+# The wait polls every 30 s at least and prints nothing: the default 3 s polls use up the shared
+# rate limit and fill the output file; the exit code is enough (#319, review).
+for text in "$integrated" "$discreet"; do
+  case $text in
+    *'gh run watch <run id> --exit-status --interval 30 > /dev/null'*)
+      ok "brief: the background wait polls every 30 s and sends its output to /dev/null" ;;
+    *) ko "brief: the background wait neither slows its polling nor silences its output" ;;
+  esac
 done
 
 # A pipe replaces the exit code of the command with that of the last program in it: bounding

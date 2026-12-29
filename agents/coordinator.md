@@ -180,11 +180,23 @@ context.
      `failure` stays on the SHA otherwise and the merge gate reads it. The reviewer sets it
      only when the check had already failed when it published; otherwise no review is owed.
    - **The CI is still running when everything else is done** → the reviewer does not wait
-     for it, and neither do you: no loop, no background command that polls. Read it
-     again at the next agent report. When nothing else is running, tell the human that the
-     merge is waiting for CI and hand control back.
-     Decision: read at the next event rather than with a waiting command. — Reason: no
-     agent polls the CI, and each wait rewrites a cache.
+     for it; you do, with one wait in the background, the single exception to the brief's
+     rule against waiting. One at a time, on the oldest pull request whose gate lacks only
+     the CI, or lacks only the CI and the catch-up after it (one a merge left behind, whose
+     checks run on the SHA it keeps: the catch-up waits for them to pass, so without that
+     wait the session goes silent): the command is the brief's, run as a background command,
+     so that it wakes the session once, when the run ends. A SHA carries several runs (CI, the title of the pull
+     request): wait on the run of the workflow that carries the gate's required checks, found
+     by listing the runs of the SHA as the brief's *What stops you* does, then the jobs of
+     each (`gh run view <run id> --json jobs`) until one holds a required check; with no
+     required check declared, on the longest-running run of that SHA, the oldest `run_started_at`
+     still in progress. Waiting on another wakes the session early and costs a second wait.
+     There is no loop and no `sleep`. Carry on meanwhile;
+     when it returns, read the checks once, and treat an exit in failure as *A check fails*.
+     Decision: one background wait that wakes the session, rather than a read at the next
+     agent report. — Reason: when nothing else is running no report comes, and the merge
+     would wait for someone to notice; one wake-up costs less than a poll that rewrites a
+     cache at each turn.
    - **The reviewer reports `blocked`** (it could not read or run the checks) → fix nothing
      in the change: resolve the environment, or ask the human, then dispatch it again.
    - **Blocking findings** → send them verbatim to a developer — a fresh one, as *Resume or

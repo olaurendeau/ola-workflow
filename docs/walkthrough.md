@@ -153,6 +153,6 @@ A step that cannot finish is a normal state, and each has an owner.
 | The merge is refused (a 403) | Nothing else: it does not look for another command or another token | Merge from your own terminal, or fix who holds which token |
 | The review is absent: the reviewer reported `blocked`, it could not read or run the checks | Resolves the environment, then dispatches the reviewer again; without the status on that SHA, it does not merge | Anything about the environment it cannot resolve |
 | A check fails | Sends the log to a developer if it points at the code; reruns it if the runner was flaky | A fix that needs a dependency |
-| The checks are still running when everything else is done | Reads them again at the next agent report; no loop | Told that the merge waits for CI, and given control back |
+| The checks are still running when everything else is done | Waits once, in the background, on the oldest pull request that needs only the CI, or only the CI and the catch-up after it; the session wakes when the run ends, and a failure is handled as a failing check | Nothing |
 | The branch is now behind the base branch | Leaves it as it is, with its SHA, its review and its status, until it is the next to merge; then has the developer catch up, reads the gate again on the new head SHA and merges on that SHA only | Nothing |
 | A path is sensitive | Labels the pull request `RFR` and stops | The merge |
