@@ -37,8 +37,11 @@ after the pause sees it, since that prompt makes a newer call. A log whose forma
 makes the hook silent, not wrong. A pause is not an error: the human can answer that they
 continue here. The documentation says the log is written asynchronously, so the last record can
 lag the current turn; the call it lags behind is the one before, which is the one that counts.
-The event also fires on a scheduled task or a background agent reporting back, which the line
-then rides along with.
+The event also fires when a background agent reports back, in a prompt the harness writes and
+that opens with a task-notification tag. The human is not there, so the hook says nothing for
+it: a coordinator that stopped to offer a fresh session would leave the report unhandled, and
+a `/clear` would lose the reports of the agents still running. The payload carries nothing
+else that tells such a prompt from a typed one, so the opening tag is the test.
 
 ## Evidence
 
