@@ -3403,6 +3403,38 @@ case $step6 in
   *) ko "workflow-init: step 6 does not say a refused GitLab profile is valid" ;;
 esac
 
+# A task is sized under the limit, not at it (#314): on a project that sized to the limit, a
+# review fix overflowed and a developer removed three tests to get under it. The architect
+# leaves room, the developer reports the pressure and never pays for it with a test, and the
+# brief, which both read, says so in the section that states the limit.
+arch_split=$(awk '/^3\. \*\*Split into tasks/{on=1} on && /^4\. /{exit} on' "$ROOT/agents/architect.md" | tr -s '\n ' ' ')
+case $arch_split in
+  *'75 %'*'max_lines'*) ok "architect: a task is calibrated to about 75 % of pr.max_lines" ;;
+  *) ko "architect: the split does not size a task to about 75 % of pr.max_lines" ;;
+esac
+dev_check=$(awk '/^4\. \*\*Check/{on=1} on && /^5\. /{exit} on' "$ROOT/agents/developer.md" | tr -s '\n ' ' ')
+case $dev_check in
+  *'90 %'*'report'*) ok "developer: a pull request opened over 90 % of the limit is reported" ;;
+  *) ko "developer: the check step does not say to report a pull request over 90 % of the limit" ;;
+esac
+case $dev_check in
+  *'ever remove a test'*'split'*'needs-decision'*) ok "developer: a test is never removed to fit the limit — split, or needs-decision" ;;
+  *) ko "developer: the check step does not forbid removing a test to fit the limit" ;;
+esac
+for pair in "integrated:$integrated" "discreet:$discreet"; do
+  mode=${pair%%:*}
+  section=$(reviewable_of "${pair#*:}" | tr '\n' ' ')
+  case $section in
+    *'Never remove a test'*'limit'*'split'*) ok "$mode: the brief says never to remove a test to fit the limit" ;;
+    *) ko "$mode: the brief does not forbid removing a test to fit the limit" ;;
+  esac
+done
+cfg_pr=$(grep '^| `pr` |' "$ROOT/docs/configuration.md")
+case $cfg_pr in
+  *'exclude'*'test'*) ok "docs/configuration.md: pr.exclude may exclude the test files" ;;
+  *) ko "docs/configuration.md: the pr row does not say pr.exclude may exclude the test files" ;;
+esac
+
 # --- A throwaway probe file never lands in the worktree (#321) --------------------------
 # A `rm` inside the worktree waits for a permission nobody sees, and the agent stalls. The
 # rule is said before the Steps, where a role reads its constraints, in the two roles that

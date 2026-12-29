@@ -72,7 +72,7 @@ is also what validates it — point your editor at it:
 | `branches` | `production`: the branch where a release arrives, when it is not the base — see [Production branch](#production-branch) |
 | `check` | `full` (what CI runs), `affected` (the subset), `cleanup` |
 | `slots` | how parallel agents avoid colliding on ports, databases and containers: one per developer, and one or more for reviewers, each running a review at the same time |
-| `pr` | `max_lines`, `exclude`, `title` |
+| `pr` | `max_lines`, `exclude`, `title`. `exclude` may list the test files, so that a task is not held to the limit by the tests that prove it; tasks are sized to about 75 % of `max_lines`, to leave room for review fixes |
 | `merge` | `required_checks`, `review_status`, `sensitive_paths`, `sensitive_patterns`; the last two may be replaced by `approval.merge.human_when`, and are refused beside `approval.merge`. `behind`: `never` (the default: a pull request behind its base catches up first) or `no-common-file` (it is merged as it is when it merges without conflict, shares no file with what the base received since their merge base, and the base's own head is green). `areas_ignore`: globs that do not count as a common file under `no-common-file`, e.g. `["docs/**"]`; a conflict under them still refuses. `method`: `base` and `production`, each `squash` (the default) or `merge` — see [Production branch](#production-branch) |
 | `approval` | who approves each step, `human` or `agent`: `design`, `architecture`, `merge` (also `{ "human_when": { "paths", "patterns" } }`) and `release` — see [Approval](#approval) |
 | `security` | `paths`: the globs whose change gets a security review beside the code review; none, and nobody is dispatched |
@@ -282,6 +282,14 @@ printed, and the value each template reads.
   `{{#name}}…{{/name}}` keeps what it encloses when the value is not empty. A name the script
   never declares stops the brief whole, naming the file.
 - A new value is computed in `bin/ola-workflow-brief`, never in a template.
+- `ola-workflow-brief --role <name> [dir]` prints the brief of one role, without the sections that
+  role never reads: the developer, pr-reviewer, product-designer and design-reviewer
+  without *Security review* and *Merging*, the security-reviewer without *Merging* and *Design*,
+  the architect and the coordinator without anything less. Without `--role`, or with
+  `--role coordinator`, the output is the same, byte for byte. A role the script does not
+  know is refused with exit 2, and the roles are listed. The table is in the script;
+  [decision 0021](decisions/0021-the-brief-per-role.md) says why. A section left out is
+  there to read by running the command without `--role`.
 - A change to `brief/` is merged by the human, like a change to `bin/`: it is what every
   agent is told.
 
