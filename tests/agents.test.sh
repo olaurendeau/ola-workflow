@@ -1353,6 +1353,75 @@ case $prr in
   *) ko "pr-reviewer: the delta command is gone" ;;
 esac
 
+# A catch-up whose diff is unchanged, after a review that ended in `success`, is confirmed
+# without reading a file (#304). The rule is a sentence of step 3, its status description is
+# one of step 8 and its report phrase one of step 9; each is pinned where it is said.
+case $prr in
+  *'Previous status `success` on the reviewed SHA'*'read it with the statuses command of the brief'*'both conditions hold'*'you read no file'*'the status is `success`'*)
+    ok "pr-reviewer: a confirmation after a previous success reads no file" ;;
+  *) ko "pr-reviewer: nothing says a confirmation after a previous success reads no file" ;;
+esac
+case $prr in
+  *'statuses command of the brief, on `<reviewed SHA>`, the state of the review status the brief names'*) ok "pr-reviewer: the previous status is read with the brief's statuses command, on the reviewed SHA" ;;
+  *) ko "pr-reviewer: the previous status is not read on the reviewed SHA with the statuses command" ;;
+esac
+case $prr in
+  *'Previous status `failure`'*'the confirmation above applies unchanged'*'open findings'*'stays `failure`'*)
+    ok "pr-reviewer: after a previous failure the existing confirmation stands" ;;
+  *) ko "pr-reviewer: nothing says a previous failure keeps the existing confirmation" ;;
+esac
+# No previous status: the SHA was perhaps never reviewed to the end (a cancelled CI), so
+# nothing is confirmed. The bullet is cut out, to be read alone: the sentence that
+# follows it says "full review" too, for a head with no previous review at all.
+nostatus=${prr#*'No previous status'}
+nostatus=${nostatus%%'The **delta**'*}
+nostatus=${nostatus%%'- In discreet mode'*}
+case $nostatus in
+  *'the confirmation does not apply'*'full review of the whole change'*) ok "pr-reviewer: no previous status means a full review" ;;
+  *) ko "pr-reviewer: nothing says that no previous status means a full review" ;;
+esac
+# Discreet mode reads no status: there is none to be missing, so the confirmation of main
+# keeps applying there, and the "no previous status" bullet is not the one that covers it.
+case $nostatus in
+  *'discreet'*) ko "pr-reviewer: the no-previous-status bullet covers discreet mode, which asked for a confirmation before" ;;
+  *) ok "pr-reviewer: the no-previous-status bullet is limited to integrated mode" ;;
+esac
+discreet_conf=${prr#*'In discreet mode, where the forge is not read'}
+discreet_conf=${discreet_conf%%'The **delta**'*}
+case $prr in
+  *'In discreet mode, where the forge is not read'*)
+    case $discreet_conf in
+      *'the confirmation above applies unchanged'*) ok "pr-reviewer: in discreet mode a clean catch-up keeps its confirmation" ;;
+      *) ko "pr-reviewer: in discreet mode the confirmation is not kept" ;;
+    esac ;;
+  *) ko "pr-reviewer: nothing says what a clean catch-up gets in discreet mode" ;;
+esac
+case $nostatus in
+  *'confirmation above stands'*) ko "pr-reviewer: with no previous status the confirmation above is kept, which reviews nothing" ;;
+  *) ok "pr-reviewer: with no previous status the confirmation above is not kept" ;;
+esac
+case $prr in
+  *'Previous status `success`'*'carrying the suggestions the previous review held'*'Previous status `failure`'*)
+    ok "pr-reviewer: a confirmation after a previous success carries the suggestions of that review" ;;
+  *) ko "pr-reviewer: a confirmation after a previous success drops the suggestions of that review" ;;
+esac
+case $prr in
+  *'confirmation sans relecture, diff inchange depuis <SHA 7>'*'confirmation without review, diff unchanged since <SHA 7>'*)
+    ok "pr-reviewer: the status description of a confirmation without review, in both languages" ;;
+  *) ko "pr-reviewer: the status description of a confirmation without review is missing in a language" ;;
+esac
+desc_fr=$(grep -o 'confirmation sans relecture, diff inchange depuis <SHA 7>' "$ROOT/agents/pr-reviewer.md" | head -1)
+case $desc_fr in
+  *"'"*) ko "pr-reviewer: the description of a confirmation without review holds an apostrophe" ;;
+  '') ko "pr-reviewer: no description of a confirmation without review to look for an apostrophe in" ;;
+  *) ok "pr-reviewer: the description of a confirmation without review holds no apostrophe" ;;
+esac
+case $prr in
+  *'unchanged diff, nothing read'*'what you compared'*'the SHA it comes from'*)
+    ok "pr-reviewer: the report of a confirmation without review says what it compared and where it comes from" ;;
+  *) ko "pr-reviewer: the report has no phrase for a confirmation without review" ;;
+esac
+
 # The review opens on the verdict and the problems; the proof is folded away at the end. The
 # template of the comment is a section of its own, so that its order, its titles and its
 # words are looked for there and nowhere else. The witness first: the section is found and
@@ -2988,6 +3057,12 @@ if [ "$out" = "exit 0" ]; then
 else
   ko "behaviour: merge-tree on a plain catch-up says: $out"
 fi
+# A comparison that "differs" exits 1 and prints a `<` or `>` line: not just any exit other
+# than 0, which a command that fails (exit 2, nothing compared) would satisfy as well.
+differs() { # differs <conf_run output>
+  case $1 in *"exit 1") ;; *) return 1 ;; esac
+  printf '%s\n' "$1" | grep -q '^[<>]'
+}
 out=$(conf_run "$ident_cmd" "$reviewed" "$caught_up")
 if [ "$out" = "exit 0" ]; then
   ok "behaviour: a catch-up leaves the request's change identical, nothing is printed"
@@ -2995,7 +3070,7 @@ else
   ko "behaviour: the comparison on a catch-up says: $(printf '%s' "$out" | head -c 200)"
 fi
 out=$(conf_run "$ident_cmd" "$reviewed" "$fix_a")
-if [ "$out" != "exit 0" ]; then
+if differs "$out"; then
   ok "behaviour: a fix on top of the catch-up is not a confirmation"
 else
   ko "behaviour: the comparison prints nothing for a catch-up plus a fix"
@@ -3006,7 +3081,7 @@ for setting in "color.diff always" "color.ui always" "diff.external true"; do
   out_catch=$(conf_run "$ident_cmd" "$reviewed" "$caught_up")
   out_fix=$(conf_run "$ident_cmd" "$reviewed" "$fix_a")
   gitq config --unset "${setting%% *}"
-  if [ "$out_catch" = "exit 0" ] && [ "$out_fix" != "exit 0" ]; then
+  if [ "$out_catch" = "exit 0" ] && differs "$out_fix"; then
     ok "behaviour: the confirmation comparison tells a catch-up from a fix under $setting"
   else
     ko "behaviour: under $setting the confirmation comparison says '$out_catch' for a catch-up and '$out_fix' for a fix"
@@ -3027,6 +3102,14 @@ if [ "$out" = "exit 1" ]; then
   ok "behaviour: a catch-up that conflicts makes merge-tree exit 1, so it is not a confirmation"
 else
   ko "behaviour: merge-tree on a catch-up with a conflict says: $out"
+fi
+# The same catch-up, whose resolution touches a line of the request: the comparison prints
+# something, so the diff is not unchanged and nothing is confirmed without review.
+out=$(conf_run "$ident_cmd" "$reviewed_conflict" "$resolved")
+if differs "$out"; then
+  ok "behaviour: a catch-up resolving a conflict on a line of the request changes the patch-id"
+else
+  ko "behaviour: the comparison prints nothing for a catch-up that resolved a conflict on a line of the request"
 fi
 case $step6 in
   *'lighter confirmation'*'the reviewer decides how'*) ok "coordinator: step 6 lets a review owed after a catch-up become a confirmation, the reviewer's call" ;;
