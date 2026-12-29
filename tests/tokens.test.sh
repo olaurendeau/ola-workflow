@@ -166,6 +166,24 @@ D=ola-workflow:developer
 MERGE="gh pr merge 12 --squash --match-head-commit $SHA"
 STATUS="gh api repos/o/r/statuses/$SHA -f state=success -f context=agent-review"
 
+# denied <dir> <agent_type> <command> <form>: refused, exit 0, nothing rewritten, and the reason
+# quotes the exact form and says to send it alone in its own Bash call.
+denied() {
+  local dir=$1 agent=$2 cmd=$3 form=$4 out rc err reason shown
+  shown=${cmd//$'\n'/\\n}
+  err=$WORK/err; : >"$err"
+  out=$(elevate "$dir" "$agent" "$cmd" 2>"$err"); rc=$?
+  reason=$(jq -r '.hookSpecificOutput.permissionDecisionReason // empty' <<<"$out" 2>/dev/null)
+  if [ "$rc" = 0 ] && [ ! -s "$err" ] &&
+     [ "$(jq -r '.hookSpecificOutput.permissionDecision' <<<"$out" 2>/dev/null)" = deny ] &&
+     [ "$(jq -r '.hookSpecificOutput.updatedInput // "none"' <<<"$out")" = none ] &&
+     [[ $reason == *"$form"* ]] && [[ $reason == *"send it alone, in its own Bash call"* ]]; then
+    ok "denied (${agent#ola-workflow:}): $shown"
+  else
+    ko "denied (${agent#ola-workflow:}): $shown — exit $rc, got: ${out:-nothing} $(head -1 "$err")"
+  fi
+}
+
 # The two forms, and the spellings of them an agent writes.
 elevated merge  "$INTEGRATED" "$C" "$MERGE"
 elevated review "$INTEGRATED" "$R" "$STATUS"
@@ -208,7 +226,8 @@ elevated_gl review "$GL" "$R" "$GLSTATUS -f target_url=https://gl.example.com/gr
 elevated_gl review "$GL_CUSTOM" "$R" "glab api -X POST $GLP -f state=success -f name=ci.review"
 elevated_gl review "$GL_DOT" "$R" "glab api -X POST projects/grp%2Fmy.proj/statuses/$SHA -f state=success -f name=agent-review"
 
-# Near misses, in a project of that forge: they run with the base token, and GitLab answers.
+# Near misses, in a project of that forge: refused, with the exact form (they would run with the base
+# token, and GitLab would answer).
 for cmd in \
   "glab api -X POST $GLP -f state=success -f context=agent-review" \
   "glab api -X POST $GLP -f state=failure -f name=agent-review" \
@@ -250,19 +269,20 @@ for cmd in \
   "glab api -X POST $GLP -f state=success -f name=agent-review -f description=\"\`id\`\"" \
   "glab api -X POST $GLP -f state=success -f name=agent-review -f target_url=https://x.io/a;id" \
   "glab api -X POST $GLP -f state=success -f name=agent-review -f description='two"$'\n'"lines'" \
-  "glab api projects/grp%2Fsub%2Fproj/merge_requests/12/notes -f state=success -f name=agent-review" \
-  "gh api repos/o/r/statuses/$SHA -f state=success -f context=agent-review" \
   " $GLSTATUS" \
   "GITLAB_TOKEN=x $GLSTATUS" \
   "$GLSTATUS"$'\n'"echo second line"; do
-  untouched "$GL" "$R" "$cmd"
+  denied "$GL" "$R" "$cmd" "glab api -X POST projects/grp%2Fsub%2Fproj/statuses/<SHA> -f state=<success|failed> -f name=agent-review"
 done
+# Not a status, or not a GitLab one: nothing to refuse.
+untouched "$GL" "$R" "glab api projects/grp%2Fsub%2Fproj/merge_requests/12/notes -f state=success -f name=agent-review"
+untouched "$GL" "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f context=agent-review"
 # A name that is not plain is elevated nowhere, and `.` is a point, not "any character".
 untouched "$GL_PLUS"   "$R" "glab api -X POST $GLP -f state=success -f name=a+b"
 untouched "$GL_PLUS"   "$R" "glab api -X POST $GLP -f state=success -f name=aab"
-untouched "$GL_CUSTOM" "$R" "glab api -X POST $GLP -f state=success -f name=ciXreview"
-untouched "$GL_DOT"    "$R" "glab api -X POST projects/grp%2FmyXproj/statuses/$SHA -f state=success -f name=agent-review"
-untouched "$GL_DOT"    "$R" "glab api -X POST $GLP -f state=success -f name=agent-review"
+denied "$GL_CUSTOM" "$R" "glab api -X POST $GLP -f state=success -f name=ciXreview" "-f name=ci.review"
+denied "$GL_DOT"    "$R" "glab api -X POST projects/grp%2FmyXproj/statuses/$SHA -f state=success -f name=agent-review" "projects/grp%2Fmy.proj/statuses/<SHA>"
+denied "$GL_DOT"    "$R" "glab api -X POST $GLP -f state=success -f name=agent-review" "projects/grp%2Fmy.proj/statuses/<SHA>"
 # Another role, no role, someone else's agent, a mode or a switch that says no.
 untouched "$GL" "$C" "$GLSTATUS"
 untouched "$GL" "$D" "$GLSTATUS"
@@ -279,6 +299,68 @@ untouched "$GL_ODDPATH" "$R" "glab api -X POST projects/grp%2Fpro+j/statuses/$SH
 untouched "$GL_ODDFORGE" "$R" "$GLSTATUS"
 untouched "$GL_ODDFORGE" "$R" "glab api -X POST $GLP -f state=success -f name=agent-review"
 if [ ! -e "$NOWHERE/pwned" ] && [ ! -e "$GL_ODDFORGE/pwned" ]; then ok "a forge with a command in it ran nothing"; else ko "a forge with a command in it ran something"; fi
+
+# A command that runs a form of this hook around other words is refused, with the exact form:
+# it would leave with the base token and come back a 403 read as a missing right (#310).
+MERGE_FORM_TEXT="gh pr merge <N> --squash --match-head-commit <SHA>"
+denied "$INTEGRATED" "$C" "cd x && $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "$MERGE | tail -3" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "$MERGE 2>&1 | tail -3" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr edit 12 --add-label RFR && $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr edit 12 --add-label RFR; $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "false || $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "echo go & $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "(cd x; $MERGE)" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "echo \$($MERGE)" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "cd x"$'\n'"$MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "$MERGE"$'\n'"echo second line" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "GH_TOKEN=x $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "FOO='a b' BAR=1 $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "if true; then $MERGE; fi" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" " $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "$MERGE --admin" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr merge 12 --squash" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr merge 12 --squash --match-head-commit 0123456" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "$MERGE > out" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "cd x && $MERGE" "send it alone"
+denied "$GITHUB" "$C" "cd x && $MERGE" "$MERGE_FORM_TEXT"
+# A mention is not a command: in quotes, in a here-document, or as an argument.
+untouched "$INTEGRATED" "$C" "gh issue create --title t --body \"gh pr merge 1\""
+untouched "$INTEGRATED" "$C" "gh issue create --title t --body 'run: cd x && gh pr merge 1'"
+untouched "$INTEGRATED" "$C" "gh issue create --body \"see
+gh pr merge 1\""
+untouched "$INTEGRATED" "$C" "gh issue comment 3 --body-file - <<'EOF'"$'\n'"    gh pr merge 12 --squash"$'\n'"EOF"
+untouched "$INTEGRATED" "$C" "echo gh pr merge 12"
+untouched "$INTEGRATED" "$C" "grep -rn 'gh pr merge' brief"
+untouched "$INTEGRATED" "$C" "# gh pr merge 12"
+# A comment runs nothing, whatever follows its `;`: this one fails when the `#` rule is gone.
+untouched "$INTEGRATED" "$C" "gh pr view 12 # ; gh pr merge 12"
+# The usual body of a pull request or of a review: a here-document in a command substitution
+# in double quotes, with a lone double quote in the text and the forms in code spans (#310).
+BODY_Q=$'"$(cat <<\'EOF\'\nIl a dit "ok et rien d autre\nLe merge passe par `gh pr merge 12 --squash` puis `gh api repos/o/r/statuses/'"$SHA"$'` -f state=success\ngh pr merge 12 --squash\nEOF\n)"'
+untouched "$INTEGRATED" "$C" "gh pr create --title t --body $BODY_Q"
+untouched "$INTEGRATED" "$R" "gh pr review 12 --comment --body $BODY_Q"
+untouched "$INTEGRATED" "$R" "gh pr create --title t --body $BODY_Q && gh pr view 1"
+# What follows the substitution is a command again, and a substitution runs its commands.
+denied "$INTEGRATED" "$C" "gh pr create --title t --body $BODY_Q && $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr create --title t --body \"\$($MERGE)\"" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$C" "gh pr create --title t --body \"un \\\"x\" && $MERGE" "$MERGE_FORM_TEXT"
+denied "$INTEGRATED" "$R" "gh pr create --title t --body $BODY_Q && $STATUS" "gh api repos/{owner}/{repo}/statuses/<SHA> -f state=<success|failure>"
+untouched "$INTEGRATED" "$C" "git commit -m 'fix gh pr merge'"
+# The exact form is still elevated, beside a profile with the forge named.
+elevated merge "$GITHUB" "$C" "$MERGE"
+# Where the form is not elevated, nothing is refused: another role, another mode, tokens off,
+# no agent, someone else's agent, a forge whose merge is not elevated.
+untouched "$INTEGRATED" "$D" "cd x && $MERGE"
+untouched "$INTEGRATED" "$R" "cd x && $MERGE"
+untouched "$INTEGRATED" ""   "cd x && $MERGE"
+untouched "$INTEGRATED" "other-plugin:coordinator" "cd x && $MERGE"
+untouched "$DISCREET" "$C" "cd x && $MERGE"
+untouched "$OFF" "$C" "cd x && $MERGE"
+untouched "$NOWHERE" "$C" "cd x && $MERGE"
+untouched "$GL" "$C" "cd x && $MERGE"
+untouched "$GL" "$C" "cd x && glab mr merge 12 --squash --sha $SHA"
+untouched "$INTEGRATED" "$C" "cd x && glab mr merge 12 --squash --sha $SHA"
 
 # Another role, or no role, or someone else's agent with the same name.
 untouched "$INTEGRATED" "$D" "$MERGE"
@@ -305,7 +387,7 @@ for cmd in \
   " $MERGE" \
   "GH_TOKEN=x $MERGE" \
   "$MERGE"$'\n'"echo second line"; do
-  untouched "$INTEGRATED" "$C" "$cmd"
+  denied "$INTEGRATED" "$C" "$cmd" "$MERGE_FORM_TEXT"
 done
 for cmd in \
   "$STATUS; gh pr merge 12" \
@@ -319,11 +401,16 @@ for cmd in \
   "gh api repos/o/r/statuses/$SHA -f context=agent-review" \
   "gh api repos/o/r/statuses/$SHA -f state=success" \
   "gh api -X DELETE repos/o/r/statuses/$SHA -f state=success -f context=agent-review" \
-  "gh api repos/o/r/pulls/12/merge -X PUT -f state=success -f context=agent-review" \
   "$STATUS -f description='two"$'\n'"lines'" \
   "$STATUS -f target_url=https://x.io/a;id"; do
-  untouched "$INTEGRATED" "$R" "$cmd"
+  denied "$INTEGRATED" "$R" "$cmd" "gh api repos/{owner}/{repo}/statuses/<SHA> -f state=<success|failure> -f context=agent-review"
 done
+# A write to another endpoint is no status: nothing to refuse.
+untouched "$INTEGRATED" "$R" "gh api repos/o/r/pulls/12/merge -X PUT -f state=success -f context=agent-review"
+# A read of a status is not a write.
+untouched "$INTEGRATED" "$R" "gh api repos/o/r/statuses/$SHA"
+untouched "$INTEGRATED" "$R" "gh api repos/o/r/statuses/$SHA --jq '.[].state' | head -3"
+untouched "$INTEGRATED" "$R" "gh api repos/o/r/commits/$SHA/status --jq '.statuses[] | .context'"
 
 # Where the profile says no: none, discreet, tokens off, a status name that is not plain.
 untouched "$NOWHERE"  "$C" "$MERGE"
@@ -336,7 +423,7 @@ untouched "$ODD"      "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f c
 untouched "$PLUS"     "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f context=aab"
 untouched "$PLUS"     "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f context=a+b"
 # `.` in a status name is a literal, not "any character".
-untouched "$CUSTOM"   "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f context=ciXreview"
+denied "$CUSTOM"      "$R" "gh api repos/o/r/statuses/$SHA -f state=success -f context=ciXreview" "-f context=ci.review"
 
 # The release: a third form, the coordinator's, with the merge token, only where the profile's
 # approval.release is exactly "agent" or "human".
@@ -391,7 +478,7 @@ untouched "$REL_AGENT" "$D" "$REL"
 untouched "$REL_AGENT" ""   "$REL"
 untouched "$REL_AGENT" "other-plugin:coordinator" "$REL"
 
-# Not the form.
+# Not the form: refused, with the exact form, where the profile elevates the release.
 for cmd in \
   "gh release create v1 --notes-from-tag --title 'x'" \
   "gh release create v1 --verify-tag --title 'x'" \
@@ -411,7 +498,6 @@ for cmd in \
   "gh release create v1 --verify-tag --notes-from-tag --title 'it's'" \
   "gh release create v1 --verify-tag --notes-from-tag --title x" \
   "gh release create v1 --verify-tag --notes-from-tag --title 'x'; rm -rf ~" \
-  "gh release create v1 --verify-tag --notes-from-tag --title 'x' && gh pr merge 1 --admin" \
   "gh release create v1 --verify-tag --notes-from-tag --title 'x' | tee log" \
   "gh release create v1 --verify-tag --notes-from-tag --title 'x' > out" \
   "gh release create v1 --verify-tag --notes-from-tag --title 'x' &" \
@@ -421,13 +507,22 @@ for cmd in \
   "gh release create v1/x --verify-tag --notes-from-tag --title 'x'" \
   " $REL" \
   "GH_TOKEN=x $REL" \
-  "gh release delete v1 --yes" \
-  "gh release upload v1 dist.zip" \
-  "gh release edit v1 --draft=false" \
   "$REL"$'\n'"echo second line" \
   "gh release create v1 --verify-tag --notes-from-tag --title 'two"$'\n'"lines'"; do
+  denied "$REL_AGENT" "$C" "$cmd" "gh release create <tag> --verify-tag --notes-from-tag --title '<title>'"
+  denied "$REL_HUMAN" "$C" "$cmd" "gh release create <tag> --verify-tag --notes-from-tag --title '<title>'"
+done
+denied "$REL_AGENT" "$C" "gh release create v1 --verify-tag --notes-from-tag --title 'x' && gh pr merge 1 --admin" "gh pr merge <N>"
+# Other release commands are not the form: nothing to refuse.
+for cmd in "gh release delete v1 --yes" "gh release upload v1 dist.zip" "gh release edit v1 --draft=false"; do
   untouched "$REL_AGENT" "$C" "$cmd"
-  untouched "$REL_HUMAN" "$C" "$cmd"
+done
+# A profile that does not elevate the release has no form to give: the command is not refused.
+n=0
+for json in '{"mode":"integrated"}' '{"mode":"integrated","approval":{"release":"maybe"}}' \
+            '{"mode":"discreet","approval":{"release":"agent"}}'; do
+  n=$((n + 1))
+  untouched "$(project "relno$n" "$json")" "$C" "cd x && $REL"
 done
 
 # Another tool, and a payload with no command.
