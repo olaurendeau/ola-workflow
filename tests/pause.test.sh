@@ -40,10 +40,10 @@ entry() { # entry <type> <seconds ago> → one line of the log
   jq -nc --arg t "$1" --arg ts "$(ago "$2")" '{type:$t,timestamp:$ts,message:{}}'
 }
 
-run() { # run <cwd> <transcript path or ""> → stdout; stderr to $WORK/err; exit code to $WORK/rc
-  local dir=$1 tp=$2
-  jq -n --arg d "$dir" --arg t "$tp" \
-    '{hook_event_name:"UserPromptSubmit",session_id:"t",cwd:$d,prompt:"hello"}
+run() { # run <cwd> <transcript path or ""> [prompt] → stdout; stderr to $WORK/err; exit code to $WORK/rc
+  local dir=$1 tp=$2 prompt=${3:-hello}
+  jq -n --arg d "$dir" --arg t "$tp" --arg p "$prompt" \
+    '{hook_event_name:"UserPromptSubmit",session_id:"t",cwd:$d,prompt:$p}
      + (if $t == "" then {} else {transcript_path:$t} end)' |
     bash "$ROOT/hooks/pause.sh" 2>"$WORK/err"
   echo $? >"$WORK/rc"
@@ -67,6 +67,22 @@ if [ "$out" = "$(line 120)" ] && [ ! -s "$WORK/err" ] && [ "$(cat "$WORK/rc")" =
 else
   ko "2 h: got '$out' (exit $(cat "$WORK/rc"), stderr '$(cat "$WORK/err")')"
 fi
+
+# --- a background agent's report is not the human coming back -------------------------
+# The harness delivers it as a prompt that opens with a task-notification tag. The human is
+# not there, so the hook says nothing: the coordinator must not stop to offer a fresh session.
+log=$WORK/notification.jsonl
+{ entry user 4300; entry assistant 4200; } >"$log"
+notification='<task-notification>
+<task-id>a1</task-id>
+<status>completed</status>
+</task-notification>'
+silent "a task-notification prompt after 70 min: nothing" "$(run "$PROJECT" "$log" "$notification")"
+silent "a task-notification prompt after leading whitespace: nothing" "$(run "$PROJECT" "$log" "
+  $notification")"
+out=$(run "$PROJECT" "$log" "what is <task-notification> in this log?")
+[ "$out" = "$(line 70)" ] && ok "the tag in the middle of a typed prompt: the line (only a prompt that starts with it is silent)" ||
+  ko "the tag in the middle of a typed prompt: got '$out'"
 
 # --- under the hour, nothing ---------------------------------------------------------
 log=$WORK/fifty-nine.jsonl
