@@ -2,6 +2,19 @@
 
 Profile: {{profile}}
 Mode:    {{mode}}
+{{#profile_drift}}
+
+## The profile differs from the base
+
+The profile differs from origin/{{base}}: update your checkout before you trust this brief.
+Keys that differ:
+
+{{drift_keys}}
+{{/profile_drift}}
+{{#profile_unknown}}
+
+The profile cannot be compared with origin/{{base}}: that branch, or its profile, is not available here.
+{{/profile_unknown}}
 {{#schema_mismatch}}
 
 ## This profile does not match the schema

@@ -40,6 +40,19 @@ C12 #281: What stops you tells the status description holds no apostrophe
 C15 #281: What stops you tells the status description holds no apostrophe
 C16 #281: What stops you tells the status description holds no apostrophe
 #
+# #313: in integrated mode the header says, after a bounded fetch, when the profile differs from the
+# one of origin/<base>, or that it cannot be compared. No matrix case has that branch on its remote
+# (none, or a repository that does not exist), so each integrated case that renders says the latter.
+C01 #313: the header says the profile cannot be compared with origin/<base>
+C02 #313: the header says the profile cannot be compared with origin/<base>
+C03 #313: the header says the profile cannot be compared with origin/<base>
+C04 #313: the header says the profile cannot be compared with origin/<base>
+C09 #313: the header says the profile cannot be compared with origin/<base>
+C11 #313: the header says the profile cannot be compared with origin/<base>
+C12 #313: the header says the profile cannot be compared with origin/<base>
+C15 #313: the header says the profile cannot be compared with origin/<base>
+C16 #313: the header says the profile cannot be compared with origin/<base>
+#
 # #319: "Keeping context small", printed by every case, names the coordinator's one exception to the
 # rule against waiting on CI: a single background gh run watch. C13 and C14 refuse, so they do not change.
 C01 #319: Keeping context small names the coordinator's one background wait on CI
