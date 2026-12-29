@@ -1269,6 +1269,13 @@ case $wsy in
     ok "brief: the elevated forms are sent alone, with no --jq, and a refusal quotes the line sent" ;;
   *) ko "brief: does not say that an added --jq or pipe breaks the elevated form" ;;
 esac
+# The hook refuses a form with something around it and gives the exact one (#310): a 403 on a
+# form that is not exact is not read as a missing right.
+case $wsy in
+  *'is refused, and the refusal gives the exact form. A 403 on a form that is not exactly this one is not a missing right: resend the bare form once, alone in its own Bash call.'*)
+    ok "brief: a 403 on a form that is not exact says to resend the bare form once" ;;
+  *) ko "brief: does not say that a 403 on a form that is not exact is not a missing right, nor to resend the bare form once" ;;
+esac
 case $wsy in
   *'The `description` of the status holds no apostrophe'*'`aucun point bloquant`'*)
     ok "brief: the status description holds no apostrophe, with a French example without one" ;;
@@ -2648,6 +2655,13 @@ case $step7 in
   *'**PR to merge by you.** PR #<n> is ready (gate held).'*'Merge it, or say what must change.'*)
     ok "coordinator: step 7 says \"PR to merge by you\"" ;;
   *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
+esac
+# A merge the human runs with `!` in the session inherits the agents' token and gets a 403 (#310):
+# the command is for their own terminal.
+case $step7 in
+  *'runs it in their own terminal, never with `!` in this session'*)
+    ok "coordinator: step 7 says the human merges from their own terminal, not with !" ;;
+  *) ko "coordinator: step 7 does not say the merge command is run in the human's terminal, not with !" ;;
 esac
 # The words handed back are not enough: the human has to be able to copy the merge, so the
 # template carries the brief's command, with the number and the SHA, in a code block. The
