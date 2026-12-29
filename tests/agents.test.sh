@@ -1269,6 +1269,13 @@ case $wsy in
     ok "brief: the elevated forms are sent alone, with no --jq, and a refusal quotes the line sent" ;;
   *) ko "brief: does not say that an added --jq or pipe breaks the elevated form" ;;
 esac
+# The hook refuses a form with something around it and gives the exact one (#310): a 403 on a
+# form that is not exact is not read as a missing right.
+case $wsy in
+  *'is refused, and the refusal gives the exact form. A 403 on a form that is not exactly this one is not a missing right: resend the bare form once, alone in its own Bash call.'*)
+    ok "brief: a 403 on a form that is not exact says to resend the bare form once" ;;
+  *) ko "brief: does not say that a 403 on a form that is not exact is not a missing right, nor to resend the bare form once" ;;
+esac
 case $wsy in
   *'The `description` of the status holds no apostrophe'*'`aucun point bloquant`'*)
     ok "brief: the status description holds no apostrophe, with a French example without one" ;;
@@ -1344,6 +1351,75 @@ esac
 case $prr in
   *'diff <(git diff <base>...<reviewed SHA>) <(git diff <base>...<head>)'*) ok "pr-reviewer: the delta command is still there" ;;
   *) ko "pr-reviewer: the delta command is gone" ;;
+esac
+
+# A catch-up whose diff is unchanged, after a review that ended in `success`, is confirmed
+# without reading a file (#304). The rule is a sentence of step 3, its status description is
+# one of step 8 and its report phrase one of step 9; each is pinned where it is said.
+case $prr in
+  *'Previous status `success` on the reviewed SHA'*'read it with the statuses command of the brief'*'both conditions hold'*'you read no file'*'the status is `success`'*)
+    ok "pr-reviewer: a confirmation after a previous success reads no file" ;;
+  *) ko "pr-reviewer: nothing says a confirmation after a previous success reads no file" ;;
+esac
+case $prr in
+  *'statuses command of the brief, on `<reviewed SHA>`, the state of the review status the brief names'*) ok "pr-reviewer: the previous status is read with the brief's statuses command, on the reviewed SHA" ;;
+  *) ko "pr-reviewer: the previous status is not read on the reviewed SHA with the statuses command" ;;
+esac
+case $prr in
+  *'Previous status `failure`'*'the confirmation above applies unchanged'*'open findings'*'stays `failure`'*)
+    ok "pr-reviewer: after a previous failure the existing confirmation stands" ;;
+  *) ko "pr-reviewer: nothing says a previous failure keeps the existing confirmation" ;;
+esac
+# No previous status: the SHA was perhaps never reviewed to the end (a cancelled CI), so
+# nothing is confirmed. The bullet is cut out, to be read alone: the sentence that
+# follows it says "full review" too, for a head with no previous review at all.
+nostatus=${prr#*'No previous status'}
+nostatus=${nostatus%%'The **delta**'*}
+nostatus=${nostatus%%'- In discreet mode'*}
+case $nostatus in
+  *'the confirmation does not apply'*'full review of the whole change'*) ok "pr-reviewer: no previous status means a full review" ;;
+  *) ko "pr-reviewer: nothing says that no previous status means a full review" ;;
+esac
+# Discreet mode reads no status: there is none to be missing, so the confirmation of main
+# keeps applying there, and the "no previous status" bullet is not the one that covers it.
+case $nostatus in
+  *'discreet'*) ko "pr-reviewer: the no-previous-status bullet covers discreet mode, which asked for a confirmation before" ;;
+  *) ok "pr-reviewer: the no-previous-status bullet is limited to integrated mode" ;;
+esac
+discreet_conf=${prr#*'In discreet mode, where the forge is not read'}
+discreet_conf=${discreet_conf%%'The **delta**'*}
+case $prr in
+  *'In discreet mode, where the forge is not read'*)
+    case $discreet_conf in
+      *'the confirmation above applies unchanged'*) ok "pr-reviewer: in discreet mode a clean catch-up keeps its confirmation" ;;
+      *) ko "pr-reviewer: in discreet mode the confirmation is not kept" ;;
+    esac ;;
+  *) ko "pr-reviewer: nothing says what a clean catch-up gets in discreet mode" ;;
+esac
+case $nostatus in
+  *'confirmation above stands'*) ko "pr-reviewer: with no previous status the confirmation above is kept, which reviews nothing" ;;
+  *) ok "pr-reviewer: with no previous status the confirmation above is not kept" ;;
+esac
+case $prr in
+  *'Previous status `success`'*'carrying the suggestions the previous review held'*'Previous status `failure`'*)
+    ok "pr-reviewer: a confirmation after a previous success carries the suggestions of that review" ;;
+  *) ko "pr-reviewer: a confirmation after a previous success drops the suggestions of that review" ;;
+esac
+case $prr in
+  *'confirmation sans relecture, diff inchange depuis <SHA 7>'*'confirmation without review, diff unchanged since <SHA 7>'*)
+    ok "pr-reviewer: the status description of a confirmation without review, in both languages" ;;
+  *) ko "pr-reviewer: the status description of a confirmation without review is missing in a language" ;;
+esac
+desc_fr=$(grep -o 'confirmation sans relecture, diff inchange depuis <SHA 7>' "$ROOT/agents/pr-reviewer.md" | head -1)
+case $desc_fr in
+  *"'"*) ko "pr-reviewer: the description of a confirmation without review holds an apostrophe" ;;
+  '') ko "pr-reviewer: no description of a confirmation without review to look for an apostrophe in" ;;
+  *) ok "pr-reviewer: the description of a confirmation without review holds no apostrophe" ;;
+esac
+case $prr in
+  *'unchanged diff, nothing read'*'what you compared'*'the SHA it comes from'*)
+    ok "pr-reviewer: the report of a confirmation without review says what it compared and where it comes from" ;;
+  *) ko "pr-reviewer: the report has no phrase for a confirmation without review" ;;
 esac
 
 # The review opens on the verdict and the problems; the proof is folded away at the end. The
@@ -1548,6 +1624,9 @@ forbid_key preview '(npm run dev|yarn dev|pnpm dev|rails server|https?://localho
 # (agents/coordinator.md, on reading a link) names the tool and runs nothing.
 forbid_key forge '\bglab [a-z]|merge_request\.|GITLAB_TOKEN' \
   'a GitLab command or token'
+# The production branch, and how a pull request to each branch is merged, are the project's: a
+# prompt that names the keys has decided for every project. The brief says what this profile asks.
+forbid_key branches 'branches\.production|merge\.method' 'a production branch or a merge method'
 forbid_key escalation_extra 'escalation_extra' 'the escalation list itself'
 # Who approves each step is the project's: a prompt that names the key, or a value of it, has
 # decided for every project. The prompts cite the brief, which says what this profile asks.
@@ -1611,6 +1690,13 @@ case $resume in
   *'SendMessage'*'less than 5 min'*'fresh agent of the same role'*)
     ok "coordinator: resumes an agent only under 5 min, and otherwise starts a fresh one" ;;
   *) ko "coordinator: nothing limits SendMessage to an agent that reported less than 5 min ago" ;;
+esac
+# The hook of the pause (hooks/pause.sh) only adds a line to the context; the offer is the
+# coordinator's, in the human's language, before anything else, and the human's answer decides.
+case $resume in
+  *'hook'*'last reply'*'more than an hour'*'Before anything else'*'fresh session'*'/clear'*'Resume the state'*'forge is the memory'*'continuing here'*)
+    ok "coordinator: a hook saying the last reply is over an hour old makes it offer a fresh session first" ;;
+  *) ko "coordinator: nothing offers a fresh session when a hook says the last reply is over an hour old" ;;
 esac
 case $resume in
   *'developer: the task'*'the pull request'*'one slot from the brief'*'findings word for word'*)
@@ -2649,6 +2735,13 @@ case $step7 in
     ok "coordinator: step 7 says \"PR to merge by you\"" ;;
   *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
 esac
+# A merge the human runs with `!` in the session inherits the agents' token and gets a 403 (#310):
+# the command is for their own terminal.
+case $step7 in
+  *'runs it in their own terminal, never with `!` in this session'*)
+    ok "coordinator: step 7 says the human merges from their own terminal, not with !" ;;
+  *) ko "coordinator: step 7 does not say the merge command is run in the human's terminal, not with !" ;;
+esac
 # The words handed back are not enough: the human has to be able to copy the merge, so the
 # template carries the brief's command, with the number and the SHA, in a code block. The
 # form itself stays in the brief: the no-hard-coded-merge-form check forbids it here.
@@ -2662,6 +2755,82 @@ case $step7 in
     ok "coordinator: step 7 gives both reasons" ;;
   *) ko "coordinator: step 7 lacks one of the two reasons a pull request is the human's" ;;
 esac
+
+# Lever 2 of the epic on a base that moves: merging leaves the other pull requests behind, and
+# only the next one to merge catches up, when the gate requires it, after the rest of the gate.
+case $step7 in
+  *'another open pull request now behind the base branch'*|*'needs its developer to catch up'*)
+    ko "coordinator: step 7 still has every pull request left behind catch up after a merge" ;;
+  *) ok "coordinator: step 7 does not have every pull request left behind catch up" ;;
+esac
+case $step7 in
+  *'A pull request that merging left behind keeps its SHA, its review and its status; only its RFR label may change.'*'It catches up only when the merge gate requires it and it is the next to merge.'*)
+    ok "coordinator: step 7 leaves a pull request behind untouched until it is the next to merge" ;;
+  *) ko "coordinator: step 7 does not say a pull request left behind catches up only when it is the next to merge" ;;
+esac
+case $step7 in
+  *'After every merge on the base branch, whoever made it'*'read the gate again'*'carries `RFR`'*'The RFR label'*) ok "coordinator: step 7 rereads the gate of each RFR pull request after a merge" ;;
+  *) ko "coordinator: step 7 does not reread the gate of each RFR pull request after a merge" ;;
+esac
+case $step7 in
+  *'The next to merge is the head of its own queue: the oldest open pull request in it'*'smallest number'*'everything else in the gate holds'*)
+    ok "coordinator: step 7 defines the next to merge" ;;
+  *) ko "coordinator: step 7 does not define the next pull request to merge" ;;
+esac
+# The catch-up is asked last: after the checks, the status, the security review and the suggestions.
+case $step7 in
+  *'Ask for the catch-up only once the rest of the gate holds'*'checks'*'status'*'security review'*'suggestions'*'never from a pull request whose review, checks or suggestions are not ready'*)
+    ok "coordinator: step 7 asks for the catch-up only after the rest of the gate" ;;
+  *) ko "coordinator: step 7 does not order the catch-up after the rest of the gate" ;;
+esac
+# The new head SHA is verified, not assumed: the gate is read again on it, and the merge is pinned to it.
+case $step7 in
+  *'the gate is read again on that SHA'*'the merge is pinned to that SHA only'*)
+    ok "coordinator: step 7 rereads the gate on the new head SHA and pins the merge to it" ;;
+  *) ko "coordinator: step 7 does not reread the gate on the new head SHA" ;;
+esac
+# When the human merges, the catch-up happens when RFR goes on, for the head pull request alone.
+case $step7 in
+  *"the human's to merge"*'it catches up before you put `RFR` on it, for the head of the human'*'queue only, whether or not it carries `RFR` now'*)
+    ok "coordinator: step 7 catches up the human's pull request when RFR goes on, the head of its queue only" ;;
+  *) ko "coordinator: step 7 does not say when a pull request the human merges catches up" ;;
+esac
+
+# A merge on the base is a merge whoever made it: the human's, another session's, as much as the
+# coordinator's own, noticed at the next event.
+case $step7 in
+  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next event'*)
+    ok "coordinator: step 7 rereads the RFR gates after any merge on the base, whoever made it" ;;
+  *) ko "coordinator: step 7 rereads the RFR gates only after the coordinator's own merges" ;;
+esac
+# Two queues, each with its own head: a pull request waiting for the human never stops the
+# coordinator's merges, nor the reverse.
+case $step7 in
+  *'two queues, each with its own head, told apart by who merges, whatever the label: the pull requests you merge, and the pull requests the human merges'*'never stops your merges, nor the reverse'*)
+    ok "coordinator: step 7 keeps two queues, the human's never stops the coordinator's" ;;
+  *) ko "coordinator: step 7 does not separate the coordinator's queue from the human's" ;;
+esac
+# A queue is defined by who merges, not by the label: the brief takes RFR off a pull request that
+# fell behind, and the coordinator's own carry it before their merge.
+case $step7 in
+  *'told apart by who merges, whatever the label'*'sensitive path'*'sensitive pattern'*'*Merging*'*)
+    ok "coordinator: step 7 tells the two queues apart by who merges" ;;
+  *) ko "coordinator: step 7 does not tell the queues apart by who merges" ;;
+esac
+case $step7 in
+  *'the pull requests the human merges (the ones that carry `RFR`)'*)
+    ko "coordinator: step 7 defines the human's queue by the RFR label" ;;
+  *) ok "coordinator: step 7 does not define the human's queue by the RFR label" ;;
+esac
+case $step7 in
+  *'The label defines no queue'*'a pull request behind the base branch has lost it'*'yours carry it before their merge'*)
+    ok "coordinator: step 7 says why the label cannot define a queue" ;;
+  *) ko "coordinator: step 7 does not say why the label cannot define a queue" ;;
+esac
+# The file wraps near 92 columns: step 7 has no line much wider.
+wide=$(awk '/^7\. \*\*Merge\*\*/{on=1} on && /^8\. /{exit} on && length > 95' "$ROOT/agents/coordinator.md" | wc -l | tr -d ' ')
+if [ "$wide" = 0 ]; then ok "coordinator: step 7 wraps near 92 columns"
+else ko "coordinator: step 7 has $wide line(s) over 95 columns"; fi
 
 # Design: where it is documented, where it is staged, and whether it may leave the machine.
 # Publishing an artifact sends the page to claude.ai, so in discreet mode it waits for the
@@ -2964,6 +3133,12 @@ if [ "$out" = "exit 0" ]; then
 else
   ko "behaviour: merge-tree on a plain catch-up says: $out"
 fi
+# A comparison that "differs" exits 1 and prints a `<` or `>` line: not just any exit other
+# than 0, which a command that fails (exit 2, nothing compared) would satisfy as well.
+differs() { # differs <conf_run output>
+  case $1 in *"exit 1") ;; *) return 1 ;; esac
+  printf '%s\n' "$1" | grep -q '^[<>]'
+}
 out=$(conf_run "$ident_cmd" "$reviewed" "$caught_up")
 if [ "$out" = "exit 0" ]; then
   ok "behaviour: a catch-up leaves the request's change identical, nothing is printed"
@@ -2971,7 +3146,7 @@ else
   ko "behaviour: the comparison on a catch-up says: $(printf '%s' "$out" | head -c 200)"
 fi
 out=$(conf_run "$ident_cmd" "$reviewed" "$fix_a")
-if [ "$out" != "exit 0" ]; then
+if differs "$out"; then
   ok "behaviour: a fix on top of the catch-up is not a confirmation"
 else
   ko "behaviour: the comparison prints nothing for a catch-up plus a fix"
@@ -2982,7 +3157,7 @@ for setting in "color.diff always" "color.ui always" "diff.external true"; do
   out_catch=$(conf_run "$ident_cmd" "$reviewed" "$caught_up")
   out_fix=$(conf_run "$ident_cmd" "$reviewed" "$fix_a")
   gitq config --unset "${setting%% *}"
-  if [ "$out_catch" = "exit 0" ] && [ "$out_fix" != "exit 0" ]; then
+  if [ "$out_catch" = "exit 0" ] && differs "$out_fix"; then
     ok "behaviour: the confirmation comparison tells a catch-up from a fix under $setting"
   else
     ko "behaviour: under $setting the confirmation comparison says '$out_catch' for a catch-up and '$out_fix' for a fix"
@@ -3003,6 +3178,14 @@ if [ "$out" = "exit 1" ]; then
   ok "behaviour: a catch-up that conflicts makes merge-tree exit 1, so it is not a confirmation"
 else
   ko "behaviour: merge-tree on a catch-up with a conflict says: $out"
+fi
+# The same catch-up, whose resolution touches a line of the request: the comparison prints
+# something, so the diff is not unchanged and nothing is confirmed without review.
+out=$(conf_run "$ident_cmd" "$reviewed_conflict" "$resolved")
+if differs "$out"; then
+  ok "behaviour: a catch-up resolving a conflict on a line of the request changes the patch-id"
+else
+  ko "behaviour: the comparison prints nothing for a catch-up that resolved a conflict on a line of the request"
 fi
 case $step6 in
   *'lighter confirmation'*'the reviewer decides how'*) ok "coordinator: step 6 lets a review owed after a catch-up become a confirmation, the reviewer's call" ;;
@@ -3232,6 +3415,20 @@ case $coord in
   *'repeats a report already received'*) ok "coordinator: a notification repeating a received report is not a report either" ;;
   *) ko "coordinator: does not say a repeated report is not a report" ;;
 esac
+
+# --- A throwaway probe file never lands in the worktree (#321) --------------------------
+# A `rm` inside the worktree waits for a permission nobody sees, and the agent stalls. The
+# rule is said before the Steps, where a role reads its constraints, in the two roles that
+# write probes: the developer, and the pr-reviewer, who is read-only on the code but still
+# runs commands that leave files. Squeezed: the sentence wraps in the role.
+for role in developer pr-reviewer; do
+  intro=$(awk '/^## Steps/{exit} {print}' "$ROOT/agents/$role.md" | tr -s '\n ' ' ')
+  case $intro in
+    *'throwaway probe file'*'scratchpad'*'`mktemp -d`'*'outside the worktree'*'never'*'in the worktree'*'`rm`'*'permission'*)
+      ok "$role: a throwaway probe file goes in the scratchpad or a mktemp -d, never in the worktree" ;;
+    *) ko "$role: the introduction does not send a throwaway probe file to the scratchpad or a mktemp -d, away from the worktree" ;;
+  esac
+done
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total agent test(s) failed"

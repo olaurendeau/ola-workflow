@@ -6,9 +6,12 @@
 # It is the before/after baseline of the token-cost epic, so the rules below are the
 # measurement: change one and the numbers of two runs stop being comparable.
 #
-# Usage: scripts/token-cost.sh [--since <ISO date>] [--until <ISO date>] <directory>...
+# Usage: scripts/token-cost.sh [--since <ISO date>] [--until <ISO date>] [--session <id>] <directory>...
 #   --since   keep the calls at or after this timestamp
 #   --until   keep the calls strictly before it (so `--until 2026-11-01` stops on 31 Oct)
+#   --session keep one session: the main log <dir>/<id>.jsonl and the subagents under
+#             <dir>/<id>/subagents/, nothing else. The cost rules do not change. It is how the
+#             coordinator of one session is measured alone, before and after a change.
 #   Several directories are accepted: a session opened from a worktree logs elsewhere.
 #
 # Sources
@@ -78,12 +81,14 @@ claude-haiku-5-5   0.10
 . "$(dirname "$0")/scratch.sh"
 
 usage() {
-  echo "usage: ${0##*/} [--since <ISO date>] [--until <ISO date>] <directory>..." >&2
+  echo "usage: ${0##*/} [--since <ISO date>] [--until <ISO date>] [--session <id>] <directory>..." >&2
   exit 2
 }
 
 since=""
 until_=""
+session=""
+session_given=0
 dirs=""
 while [ $# -gt 0 ]; do
   case $1 in
@@ -92,6 +97,13 @@ while [ $# -gt 0 ]; do
       if [ "$1" = --since ]; then since=$2; else until_=$2; fi
       shift 2
       ;;
+    --session)
+      [ $# -ge 2 ] || usage
+      session=$2
+      session_given=1
+      shift 2
+      ;;
+    --session=*) session=${1#--session=}; session_given=1; shift ;;
     --since=*) since=${1#--since=}; shift ;;
     --until=*) until_=${1#--until=}; shift ;;
     -h | --help) usage ;;
@@ -106,6 +118,15 @@ while [ $# -gt 0 ]; do
   esac
 done
 [ -n "$dirs" ] || usage
+
+# An empty id would match nothing and fall back to every session without a word.
+if [ "$session_given" = 1 ] && [ -z "$session" ]; then
+  echo "${0##*/}: --session needs a session id, not an empty one" >&2
+  exit 2
+fi
+case $session in
+  */*) echo "${0##*/}: a session id is a file name, not a path: $session" >&2; exit 2 ;;
+esac
 
 command -v jq >/dev/null || { echo "${0##*/}: jq is needed" >&2; exit 2; }
 
@@ -207,7 +228,12 @@ while IFS= read -r dir; do
     echo "${0##*/}: $dir is not a directory" >&2
     exit 2
   fi
-  for f in "$dir"/*.jsonl "$dir"/*/subagents/agent-*.jsonl; do
+  if [ -n "$session" ]; then
+    set -- "$dir/$session.jsonl" "$dir/$session"/subagents/agent-*.jsonl
+  else
+    set -- "$dir"/*.jsonl "$dir"/*/subagents/agent-*.jsonl
+  fi
+  for f in "$@"; do
     [ -f "$f" ] || continue
     case $f in
       "$dir"/*/subagents/agent-*.jsonl)
@@ -234,7 +260,11 @@ $dirs
 EOF
 
 if [ "$found" -eq 0 ]; then
-  echo "${0##*/}: no .jsonl log found in the given directories" >&2
+  if [ -n "$session" ]; then
+    echo "${0##*/}: no log of session $session in the given directories" >&2
+  else
+    echo "${0##*/}: no .jsonl log found in the given directories" >&2
+  fi
   exit 2
 fi
 

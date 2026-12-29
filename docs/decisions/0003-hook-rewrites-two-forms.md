@@ -6,6 +6,8 @@ accepted
 
 A third form, for the GitHub release, was added later: see [0017](0017-the-github-release-is-a-third-elevated-form-on-the-merge-token.md).
 
+The hook later began to refuse a command that runs one of these forms with something around it: see [0020](0020-the-hook-refuses-an-elevated-form-with-something-around-it.md).
+
 ## Date
 
 2026-10-19
