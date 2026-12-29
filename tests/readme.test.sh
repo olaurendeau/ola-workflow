@@ -10,7 +10,7 @@
 # links the pages it relies on; it stays short and has no subsection.
 #
 # The README as a whole is checked below the same way: at most 140 lines; the pitch word for
-# word; the sections in order; at most six commands in the quickstart; the nine rows of
+# word; the sections in order; at most six commands in the quickstart; the ten rows of
 # "Where to go next" as the epic wrote them; a short Status; no roles list, no history, no
 # version. Whether a stranger understands it after reading is judged by a person: the pull
 # request that finalised the README says so.
@@ -262,7 +262,7 @@ It is a Claude Code plugin. A project with no profile is unaffected: the plugin 
 EOF
 PITCH_EXPECTED=$(cat "$WORK/pitch.txt")
 
-# The nine rows of the epic, word for word.
+# The ten rows (the nine of the epic, and Measurement, #340), word for word.
 cat >"$WORK/table.txt" <<'EOF'
 | If you want to… | Read |
 |---|---|
@@ -272,6 +272,7 @@ cat >"$WORK/table.txt" <<'EOF'
 | Configure a project | [Configuration](docs/configuration.md) |
 | Know what GitHub enforces and what it does not | [GitHub tokens](docs/github-tokens.md) |
 | Know which model each agent runs on | [Models](docs/models.md) |
+| See how a model or an effort is judged before it changes | [Measurement](docs/measurement.md) |
 | Understand why a rule is what it is | [Decision log](docs/decisions/README.md) |
 | See how plugin agents are identified, as measured | [Agent identity](docs/agent-identity.md) |
 | Work on the plugin itself | [Contributing](docs/contributing.md) |
@@ -395,7 +396,7 @@ fi
 
 # C9.6, C8.2: the table is the epic's, row for row.
 table=$(part "$README" "Where to go next" | grep '^|')
-[ "$table" = "$TABLE_EXPECTED" ] && ok "Where to go next is the epic's table, nine rows, word for word" ||
+[ "$table" = "$TABLE_EXPECTED" ] && ok "Where to go next is the epic's table, ten rows, word for word" ||
   ko "Where to go next differs from the epic's table"
 # D3: the limit holds for every other table.
 over=$(tables "$README" | awk -v m="$MAX_TABLE" '$1 > m')

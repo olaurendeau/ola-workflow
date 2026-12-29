@@ -154,5 +154,5 @@ A step that cannot finish is a normal state, and each has an owner.
 | The review is absent: the reviewer reported `blocked`, it could not read or run the checks | Resolves the environment, then dispatches the reviewer again; without the status on that SHA, it does not merge | Anything about the environment it cannot resolve |
 | A check fails | Sends the log to a developer if it points at the code; reruns it if the runner was flaky | A fix that needs a dependency |
 | The checks are still running when everything else is done | Reads them again at the next agent report; no loop | Told that the merge waits for CI, and given control back |
-| The branch is now behind the base branch | Has the developer catch up; the new head SHA is reviewed again | Nothing |
+| The branch is now behind the base branch | Leaves it as it is, with its SHA, its review and its status, until it is the next to merge; then has the developer catch up, reads the gate again on the new head SHA and merges on that SHA only | Nothing |
 | A path is sensitive | Labels the pull request `RFR` and stops | The merge |

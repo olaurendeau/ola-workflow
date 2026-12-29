@@ -60,6 +60,12 @@ without a specialist. And do not pretend a specialist did it.
 
 ## Resume or start fresh
 
+When a hook adds a line saying that the last reply of this session was more than an hour
+ago, the cache of the whole session is gone and this turn rewrote it. Before anything else,
+offer the human, in their language, to continue in a fresh session: `/clear`, then *Resume
+the state*, since the forge is the memory and nothing is lost. Their answer decides, and
+continuing here stays possible. The hook never blocks the prompt, so the offer is yours.
+
 An agent that has been idle for more than 5 minutes has lost its prompt cache: resuming it
 rewrites its whole context, about 130k tokens, where a fresh agent starts at about 6k. So
 send a follow-up with `SendMessage` to an agent **only if its last report arrived less than
@@ -250,14 +256,36 @@ context.
    run the merge: once the gate holds, say, in the human's language, "**PR to merge by
    you.** PR #<n> is ready (gate held). <Reason>. Merge it, or say what must change.",
    followed by the merge command, copied from the brief into a code block with the number
-   and the full SHA you checked: the brief owns its form, not this prompt. The reason is
+   and the full SHA you checked: the brief owns its form, not this prompt. Say that the human
+   runs it in their own terminal, never with `!` in this session, which would give it the
+   agents' token and a 403. The reason is
    "the profile reserves every merge for the human" when the brief says every pull request
    is theirs, or "it touches <path or pattern>" when it names the paths and
    patterns that decide it.
-   Then return to step 5 for the tasks that merge unblocked. A change that merging left
-   behind — another open pull request now behind the base branch — needs its developer to
-   catch up, and a new head SHA needs a new review — a confirmation, when the catch-up left
-   the request's change intact.
+   Then return to step 5 for the tasks that merge unblocked. After every merge on the base
+   branch, whoever made it (you, the human, another session), read the gate again for each
+   open pull request that carries `RFR`, and take the label off the ones that no longer hold
+   it, as the brief's *The RFR label* says. A merge you did not make is noticed at your next
+   event, and the same reading follows.
+
+   A pull request that merging left behind keeps its SHA, its review and its status; only its
+   RFR label may change. It catches up only when the merge gate requires it and it is the next
+   to merge. There are two queues, each with its own head, told apart by who merges,
+   whatever the label: the pull requests you merge, and the pull requests the human merges (a
+   file under a sensitive path, or a sensitive pattern in the patch, as the brief's *Merging*
+   section says). The label defines no queue: a pull request behind the base branch has lost
+   it, and yours carry it before their merge. The next to merge is the head of its own
+   queue: the oldest open pull request in it (the smallest number) for which
+   everything else in the gate holds. A pull request waiting for the human never stops your
+   merges, nor the reverse. Ask for the catch-up only once the rest of the gate holds — the
+   checks, the status, the security review in and its findings verified, the suggestions
+   sorted — never from a pull request whose review, checks or suggestions are not ready.
+   After the catch-up, a new head SHA needs a new review — a confirmation, when the catch-up
+   left the request's change intact — and then the gate is read again on that SHA: the merge
+   is pinned to that SHA only, never to one you have not checked. When the pull request is
+   the human's to merge, it catches up before you put `RFR` on it, for the head of the
+   human's queue only, whether or not it carries `RFR` now; the others stay behind, as they
+   are.
 
 8. **Close.** Report to the human: what shipped, which decisions you took alone, which
    follow-up task you opened. When an epic closes and follow-ups were noted, build one task

@@ -106,6 +106,14 @@ if ! base=$(ola_profile_get base_branch "$dir" 2>/dev/null); then
   fi
 fi
 
+# The default branch of the repository, as the clone knows it: origin/HEAD, read without the
+# network. `Closes #N` only acts on that branch, so a base that is another one has its tasks
+# closed by hand, and the brief says so. An origin/HEAD that does not resolve says nothing.
+default_branch=$(git -C "$dir" symbolic-ref --short refs/remotes/origin/HEAD 2>/dev/null)
+default_branch=${default_branch#origin/}
+base_is_not_default() { [ -n "$default_branch" ] && [ "$default_branch" != "$base" ]; }
+base_is_default() { ! base_is_not_default; }
+
 # Probed before anything is printed, so that what is not the project's own is said before
 # the rules rather than after them. A rule read first and qualified later has already been
 # believed.
@@ -160,6 +168,9 @@ read_key() { # read_key <dotted.key> [join] → <key, . as _> and <key>_absent; 
 
 # What several sections share.
 value base "$base"
+value default_branch "$default_branch"
+flag base_not_default base_is_not_default
+flag base_default base_is_default
 flag integrated [ "$mode" = integrated ]
 flag discreet [ "$mode" != integrated ]
 flag preview [ -n "$preview" ]

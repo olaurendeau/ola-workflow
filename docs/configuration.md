@@ -33,6 +33,13 @@ remote URL anyway, which any `git remote -v` shows: use a credential helper.
 No profile means no effect: the hook exits 0 and the agents offer to run
 `/ola-workflow:workflow-init`, the skill that writes one.
 
+After a pause of more than an hour the prompt cache is gone, and the next turn rewrites the
+whole context. In a project with a profile, the hook `hooks/pause.sh` (`UserPromptSubmit`)
+reads the timestamp of the last reply in the session's log; past one hour, it adds one line to
+the context, and the coordinator offers you to continue in a fresh session, where the forge
+gives the state back. It never blocks your prompt, and says nothing when the log, `jq` or the
+profile is missing. Why: [decision 0023](decisions/0023-a-pause-over-an-hour-offers-a-fresh-session.md).
+
 ### Writing the first one
 
 ```
@@ -62,10 +69,11 @@ is also what validates it — point your editor at it:
 | `mode` | **required**: `integrated` or `discreet` |
 | `language` | what to write in, for the human, the artifacts and the agents |
 | `base_branch` | the branch PRs target and nobody pushes to |
+| `branches` | `production`: the branch where a release arrives, when it is not the base — see [Production branch](#production-branch) |
 | `check` | `full` (what CI runs), `affected` (the subset), `cleanup` |
 | `slots` | how parallel agents avoid colliding on ports, databases and containers: one per developer, and one or more for reviewers, each running a review at the same time |
 | `pr` | `max_lines`, `exclude`, `title` |
-| `merge` | `required_checks`, `review_status`, `sensitive_paths`, `sensitive_patterns`; the last two may be replaced by `approval.merge.human_when`, and are refused beside `approval.merge`. `behind`: `never` (the default: a pull request behind its base catches up first) or `no-common-file` (it is merged as it is when it merges without conflict, shares no file with what the base received since their merge base, and the base's own head is green). `areas_ignore`: globs that do not count as a common file under `no-common-file`, e.g. `["docs/**"]`; a conflict under them still refuses |
+| `merge` | `required_checks`, `review_status`, `sensitive_paths`, `sensitive_patterns`; the last two may be replaced by `approval.merge.human_when`, and are refused beside `approval.merge`. `behind`: `never` (the default: a pull request behind its base catches up first) or `no-common-file` (it is merged as it is when it merges without conflict, shares no file with what the base received since their merge base, and the base's own head is green). `areas_ignore`: globs that do not count as a common file under `no-common-file`, e.g. `["docs/**"]`; a conflict under them still refuses. `method`: `base` and `production`, each `squash` (the default) or `merge` — see [Production branch](#production-branch) |
 | `approval` | who approves each step, `human` or `agent`: `design`, `architecture`, `merge` (also `{ "human_when": { "paths", "patterns" } }`) and `release` — see [Approval](#approval) |
 | `security` | `paths`: the globs whose change gets a security review beside the code review; none, and nobody is dispatched |
 | `commands` | per-command `allow_args` / `deny_args` rules the brief states — nothing applies them yet |
@@ -217,6 +225,27 @@ A personal project: the human validates the design alone.
 
 `release: "agent"` stops at the GitHub release when the coordinator's token cannot create
 one: granting it is the human's call.
+
+### Production branch
+
+`branches.production` names the branch where a release arrives, when it is not the base
+branch. The base stays `base_branch`. Absent, the project has only its base.
+
+`merge.method` says how a pull request is merged, by the branch it targets: `base` for the
+other pull requests to the base branch, `production` for the other pull requests to the
+production branch (a hotfix). Each is `squash` or `merge`, and `squash` when omitted.
+
+- A pull request between the base and the production branch, in either direction, is
+  merged by a merge commit, whatever `merge.method` says: `merge.method` rules the others.
+- `merge.method.production` without `branches.production` is refused:
+  `ola-profile validate` exits 1 with ``Invalid profile: `merge.method.production` needs `branches.production`.``
+- A value the schema refuses (`"rebase"`, a list) is read as `squash`, as is a
+  `merge.method` that is no object.
+
+```json
+"branches": { "production": "master" },
+"merge": { "method": { "base": "squash", "production": "merge" } }
+```
 
 ### Globs
 
