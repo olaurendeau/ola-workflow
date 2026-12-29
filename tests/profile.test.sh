@@ -1203,6 +1203,85 @@ ap_check '{"mode": "integrated", "merge": {"areas_ignore": "docs/**"}}' 'profile
 ap_check '{"mode": "integrated", "merge": {"areas_ignore": [1]}}' 'profile/merge/areas_ignore[0]: expected string, got integer' \
   'merge.areas_ignore: a non-string element is refused'
 
+# --- branches.production and merge.method: the production branch, against the real schema ---
+ap_check '{"mode": "integrated", "branches": {"production": "master"}, "merge": {"method": {"base": "squash", "production": "merge"}}}' '' \
+  'branches.production with merge.method.base and production is valid'
+ap_check '{"mode": "integrated", "merge": {"method": {"base": "merge"}}}' '' \
+  'merge.method.base alone, without branches, is valid'
+ap_check '{"mode": "integrated", "branches": {"production": "master"}}' '' \
+  'branches.production alone is valid'
+ap_check '{"mode": "integrated", "merge": {"method": {"base": "rebase"}}}' \
+  'profile/merge/method/base: Invalid profile: `merge.method.base` must be "squash" or "merge" (got: "rebase").' \
+  'merge.method.base: "rebase" is refused with the exact message'
+ap_check '{"mode": "integrated", "branches": {"production": "master"}, "merge": {"method": {"production": "rebase"}}}' \
+  'profile/merge/method/production: Invalid profile: `merge.method.production` must be "squash" or "merge" (got: "rebase").' \
+  'merge.method.production: "rebase" is refused with the exact message'
+ap_check '{"mode": "integrated", "merge": {"method": "merge"}}' 'profile/merge/method: expected object, got string' \
+  'merge.method as a string is refused'
+ap_check '{"mode": "integrated", "merge": {"method": {"develop": "merge"}}}' 'profile/merge/method/develop: unknown key' \
+  'an unknown role under merge.method is refused'
+ap_check '{"mode": "integrated", "branches": {"develop": "dev"}}' 'profile/branches/develop: unknown key' \
+  'an unknown key under branches is refused'
+ap_check '{"mode": "integrated", "merge": {"method": {"production": "merge"}}}' \
+  'profile: Invalid profile: `merge.method.production` needs `branches.production`.' \
+  'merge.method.production without branches.production is refused, once'
+
+mkprofile() { # mkprofile <dir name> <profile json, verbatim>
+  [ -d "$WORK/$1/.git" ] || mkrepo "$WORK/$1" ""
+  mkdir -p "$WORK/$1/.claude"
+  printf '%s\n' "$2" >"$WORK/$1/.claude/workflow.json"
+}
+mm() { # mm <profile json> <role>: prints "<stdout>|<status>"
+  local out status
+  mkprofile mm "$1"
+  out=$(ola_profile_merge_method "$2" "$WORK/mm" 2>/dev/null)
+  status=$?
+  printf '%s|%s' "$out" "$status"
+}
+eq 'squash|0' "$(mm '{"mode":"integrated"}' base)" 'merge_method: no key reads squash for base'
+eq 'squash|0' "$(mm '{"mode":"integrated","merge":{}}' base)" 'merge_method: merge without method reads squash'
+eq 'merge|0' "$(mm '{"mode":"integrated","merge":{"method":{"base":"merge"}}}' base)" 'merge_method: "merge" reads merge'
+eq 'squash|0' "$(mm '{"mode":"integrated","merge":{"method":{"base":"squash"}}}' base)" 'merge_method: "squash" reads squash'
+for bad in '"rebase"' '["merge"]' '"merge\n"' '"Merge"' 'null' '1' 'true' '{"merge":1}'; do
+  eq 'squash|0' "$(mm "{\"mode\":\"integrated\",\"merge\":{\"method\":{\"base\":$bad}}}" base)" \
+    "merge_method: base $bad reads squash"
+done
+eq 'squash|0' "$(mm '{"mode":"integrated","merge":{"method":"merge"}}' base)" \
+  'merge_method: merge.method as a string reads squash'
+eq 'squash|0' "$(mm '{"mode":"integrated","merge":"merge"}' base)" 'merge_method: merge as a string reads squash'
+eq 'squash|0' "$(mm '{"mode":"integrated","merge":{"method":["merge"]}}' base)" 'merge_method: merge.method as an array reads squash'
+eq 'merge|0' "$(mm '{"mode":"integrated","branches":{"production":"master"},"merge":{"method":{"production":"merge"}}}' production)" \
+  'merge_method: production "merge" reads merge'
+eq 'squash|0' "$(mm '{"mode":"integrated","branches":{"production":"master"}}' production)" \
+  'merge_method: production with a branch and no method reads squash'
+eq 'squash|0' "$(mm '{"mode":"integrated","branches":{"production":"master"},"merge":{"method":{"production":"merge"}}}' base)" \
+  'merge_method: base ignores the production key'
+eq '|1' "$(mm '{"mode":"integrated","merge":{"method":{"production":"merge"}}}' production)" \
+  'merge_method: production without a production branch prints nothing and returns 1'
+eq '|1' "$(mm '{"mode":"integrated","branches":{"production":""},"merge":{"method":{"production":"merge"}}}' production)" \
+  'merge_method: production with an empty branch returns 1'
+eq '|2' "$(mm '{"mode":"integrated","branches":{"production":"master","develop":"d"}}' develop)" \
+  'merge_method: an unknown role returns 2 with nothing on stdout'
+eq '|2' "$(mm '{"mode":"integrated"}' '')" 'merge_method: an empty role returns 2'
+eq 'squash|0' "$(mm '{,' base)" 'merge_method: an unreadable profile reads squash for base'
+eq '|1' "$(mm '{,' production)" 'merge_method: an unreadable profile has no production'
+
+pr() { # pr <profile json>: prints "<stdout>|<status>"
+  local out status
+  mkprofile pr "$1"
+  out=$(ola_profile_production "$WORK/pr" 2>/dev/null)
+  status=$?
+  printf '%s|%s' "$out" "$status"
+}
+eq 'master|0' "$(pr '{"mode":"integrated","branches":{"production":"master"}}')" 'production: a name is printed'
+eq 'release/x|0' "$(pr '{"mode":"integrated","branches":{"production":"release/x"}}')" 'production: a name with a slash is printed'
+for bad in '"branches":{}' '"branches":{"production":""}' '"branches":{"production":null}' '"branches":{"production":7}' \
+           '"branches":{"production":["master"]}' '"branches":"master"' '"branches":null' '"branches":["master"]' '"x":1'; do
+  eq '|1' "$(pr "{\"mode\":\"integrated\",$bad}")" "production: $bad prints nothing and returns 1"
+done
+eq '|1' "$(pr '{,')" 'production: an unreadable profile prints nothing and returns 1'
+eq '|1' "$(pr '[1]')" 'production: a profile that is not an object prints nothing and returns 1'
+
 # --- Bad usage ------------------------------------------------------------------------
 rc 2 "usage: no command" -- "$CLI"
 rc 2 "usage: unknown command" -- "$CLI" frobnicate
