@@ -1831,6 +1831,19 @@ case $step6 in
     ok "coordinator: waits on the run that carries the required checks, else the longest-running one" ;;
   *) ko "coordinator: does not say which of the runs of a SHA to wait on" ;;
 esac
+# main's #300 keeps a pull request that falls behind on its SHA until its checks pass: a request
+# that lacks only the CI and the catch-up after it is waited on too, or the session goes silent
+# when A merges while B's CI is still running (#319, review).
+case $step6 in
+  *'CI is still running'*'lacks only the CI'*'the catch-up after it'*'There is no loop'*)
+    ok "coordinator: the wait also counts a request that lacks only the CI and the catch-up after it" ;;
+  *) ko "coordinator: a request that lacks only the CI and the catch-up is neither waited on nor caught up" ;;
+esac
+row=$(grep -F 'The checks are still running when everything else is done' "$ROOT/docs/walkthrough.md")
+case $row in
+  *'needs only the CI'*'only the CI and the catch-up after it'*) ok "walkthrough: the CI row counts the request that lacks only the CI and the catch-up" ;;
+  *) ko "walkthrough: the CI row ignores a request that lacks only the CI and the catch-up" ;;
+esac
 case $step6 in
   *'merge is waiting for CI'*) ko "coordinator: step 6 still tells the human the merge is waiting for CI" ;;
   *) ok "coordinator: step 6 no longer hands control back for a running CI" ;;
