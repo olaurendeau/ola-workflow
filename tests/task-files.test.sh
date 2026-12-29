@@ -62,6 +62,9 @@ ko "from-b: a failing assertion of a task file"
 ok "from-b: the second file runs after the first"
 TASK
 printf '%s\n' 'if then fi (' >"$FAKE/tests/agents.d/c-broken.sh"
+# A task file named without .sh (the form of brief-intended-differences.d/<issue>) would be
+# skipped by the glob, its ko lines never run, and the count check would still pass.
+printf '%s\n' 'ko "from-d: a task file without .sh, never sourced"' >"$FAKE/tests/agents.d/360-no-extension"
 
 # The three runs are independent and each takes the time of the agents suite: together.
 runroot "$WORK/absent" &
@@ -86,13 +89,13 @@ grep -q '^FAIL  from-b: a failing assertion of a task file$' "$WORK/files.out" \
   && ok "the failing assertion of the task file is printed as a FAIL line" \
   || ko "the FAIL line of the task file is not in the output"
 
-# Three files add three verdicts: a, b (one failing, one passing) and the one that cannot be
-# parsed; the announced count is the printed one, which is what the runner checks.
-want=$((base + 4))
+# Three files add three verdicts: a, b (one failing, one passing), the one that cannot be
+# parsed and the one that is not named *.sh; the announced count is the printed one, which is what the runner checks.
+want=$((base + 5))
 { grep -q "^[0-9]* of $want agent test(s) failed$" "$WORK/files.out" \
   && ! grep -q 'announces .* assertions and printed' "$WORK/files.out"; } \
   && ok "the announced count includes the files of tests/agents.d ($want), and the runner's count check passes" \
-  || ko "the count should be $base + 4 and agree with what was printed: $(grep -E 'agent test|announces|!!' "$WORK/files.out")"
+  || ko "the count should be $base + 5 and agree with what was printed: $(grep -E 'agent test|announces|!!' "$WORK/files.out")"
 
 first=$(grep -n '^ok    from-a:' "$WORK/files.out" | cut -d: -f1)
 second=$(grep -n '^ok    from-b:' "$WORK/files.out" | cut -d: -f1)
@@ -103,6 +106,10 @@ second=$(grep -n '^ok    from-b:' "$WORK/files.out" | cut -d: -f1)
 grep -q '^FAIL  .*c-broken.sh' "$WORK/files.out" \
   && ok "a file that does not parse fails the suite instead of being skipped" \
   || ko "a task file with a syntax error should be a FAIL line, not silently skipped"
+
+grep -q '^FAIL  .*360-no-extension' "$WORK/files.out" \
+  && ok "a file of tests/agents.d not named *.sh fails the suite, naming it, instead of being skipped" \
+  || ko "a task file without .sh should be a FAIL line naming it, not silently skipped"
 
 # --- scripts/brief-intended-differences.d/ -----------------------------------------------
 # The stub brief of tests/brief-equivalence.test.sh, to the point: the matrix itself takes
@@ -197,6 +204,32 @@ run
 { [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(intended: via le fichier commun)'; } \
   && ok "scripts/brief-intended-differences is still read beside the directory" \
   || ko "the common file should still excuse a difference (got $rc): $out"
+
+# The matrix run from a subdirectory: git ls-tree reads its pathspec from the current
+# directory, so from scripts/ it found none of <rev>'s .d files and a marker already merged
+# excused a later drift again.
+run_from_scripts() { out=$(cd "$R/scripts" && ./brief-equivalence.sh reference 2>&1); rc=$?; }
+rm -f "$D/356" "$R/scripts/brief-intended-differences"
+echo no-profile >"$R/bin/tweak"
+run_from_scripts
+{ [ "$rc" = 1 ] && printf '%s\n' "$out" | grep -q '== C05 '; } \
+  && ok "run from scripts/, a .d file already in <rev> still excuses nothing" \
+  || ko "from a subdirectory, a marker of a .d file present in <rev> must not excuse a later difference (got $rc): $out"
+
+# A marker whose last line has no trailing newline: read would drop it and the difference
+# would fail loudly.
+printf 'C05 sans retour a la ligne final' >"$D/357"
+run
+{ [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(intended: sans retour a la ligne final)'; } \
+  && ok "a marker on the last line of a .d file with no trailing newline is read" \
+  || ko "a .d/357 marker without a final newline should excuse C05 (got $rc): $out"
+rm -f "$D/357"
+printf 'C05 sans retour dans le commun' >"$R/scripts/brief-intended-differences"
+run
+{ [ "$rc" = 0 ] && printf '%s\n' "$out" | grep -q '(intended: sans retour dans le commun)'; } \
+  && ok "a marker on the last line of the common file with no trailing newline is read" \
+  || ko "a common-file marker without a final newline should excuse C05 (got $rc): $out"
+rm -f "$R/scripts/brief-intended-differences"
 
 # --- The witness: two branches that add a file each merge without a conflict -------------
 M=$WORK/merge

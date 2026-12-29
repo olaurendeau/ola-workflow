@@ -3519,10 +3519,16 @@ done
 # helpers and the counter above: a block appended to the end of this file conflicts with every
 # other open pull request at each merge, and a new file conflicts with none. An absent or empty
 # directory changes nothing. A file that does not parse is a failure of its own: sourcing it
-# would print the syntax error, carry on, and the task's tests would never have run.
+# would print the syntax error, carry on, and the task's tests would never have run. Nor is
+# a file named without .sh skipped: it fails by name, or its ko lines would never run and the
+# count check would still pass.
 LC_COLLATE=C
-for task_tests in "$ROOT"/tests/agents.d/*.sh; do
+for task_tests in "$ROOT"/tests/agents.d/*; do
   [ -f "$task_tests" ] || continue
+  case $task_tests in
+    *.sh) ;;
+    *) ko "tests/agents.d/${task_tests##*/} is not named *.sh, so none of its tests ran"; continue ;;
+  esac
   if bash -n "$task_tests" 2>/dev/null; then
     # shellcheck source=/dev/null
     . "$task_tests"

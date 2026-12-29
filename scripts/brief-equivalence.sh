@@ -38,6 +38,10 @@ SCRIPT_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 
 rev=${1:-origin/main}
 top=$(git rev-parse --show-toplevel) || { echo "brief-equivalence: not in a git worktree" >&2; exit 2; }
+# From the root, whatever the directory it was started in: git archive and git ls-tree read
+# their pathspecs from the current directory, and from scripts/ they found none of <rev>'s
+# files (#354).
+cd "$top" || exit 2
 git rev-parse --verify -q "$rev^{commit}" >/dev/null || { echo "brief-equivalence: no such revision: $rev" >&2; exit 2; }
 git merge-base --is-ancestor "$rev" HEAD || {
   echo "brief-equivalence: $rev is not an ancestor of HEAD — catch up with it first, or the" >&2
@@ -213,13 +217,13 @@ rev_markers() { # every file of markers <rev> holds, one after the other
     echo
   done
 }
-while read -r code reason; do
+while read -r code reason || [ -n "$code" ]; do
   case $code in "" | "#"*) continue ;; esac
   ALREADY="$ALREADY$code $reason"$'\n'
 done < <(rev_markers)
 for file in "$top/$MARKERS" "$top/$MARKERS".d/*; do
   [ -f "$file" ] || continue
-  while read -r code reason; do
+  while read -r code reason || [ -n "$code" ]; do
     case $code in "" | "#"*) continue ;; esac
     case " ${IDS[*]} " in
       *" $code "*) ;;
