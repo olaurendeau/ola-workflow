@@ -484,6 +484,61 @@ run
 run --bogus "$P"
 [ "$STATUS" = 2 ] && ok "an unknown option exits 2" || ko "an unknown option exited $STATUS"
 
+# --- one session -------------------------------------------------------------------------
+# Two sessions in one directory: s1 costs 1 M (main) + 2 M (a developer), s2 costs 4 M + 8 M.
+fresh
+for s in s1 s2; do
+  mkdir -p "$P/$s/subagents"
+  jq -cn '{agentType: "ola-workflow:developer"}' >"$P/$s/subagents/agent-a.meta.json"
+done
+call "$P/s1.jsonl" r1 "$(T 10)" 1000000 0 0 0
+call "$P/s1/subagents/agent-a.jsonl" r2 "$(T 10)" 2000000 0 0 0
+call "$P/s2.jsonl" r3 "$(T 10)" 4000000 0 0 0
+call "$P/s2/subagents/agent-a.jsonl" r4 "$(T 10)" 8000000 0 0 0
+
+run "$P"
+{ [ "$STATUS" = 0 ] && [ "$(row coordinator 3)" = 5.00 ] && [ "$(row developer 3)" = 10.00 ]; } \
+  && ok "without --session, every session of the directory counts" \
+  || ko "no --session: exit $STATUS, coordinator $(row coordinator 3), developer $(row developer 3)"
+
+run --session s1 "$P"
+{ [ "$STATUS" = 0 ] && [ "$(row coordinator 3)" = 1.00 ] && [ "$(row developer 3)" = 2.00 ]; } \
+  && ok "--session keeps one main log and its subagents, not the other session" \
+  || ko "--session s1: exit $STATUS, coordinator $(row coordinator 3), developer $(row developer 3)"
+
+run --session=s2 "$P"
+{ [ "$STATUS" = 0 ] && [ "$(row coordinator 3)" = 4.00 ] && [ "$(row developer 3)" = 8.00 ]; } \
+  && ok "--session=<id> is accepted" \
+  || ko "--session=s2: exit $STATUS, coordinator $(row coordinator 3), developer $(row developer 3)"
+
+run --session s1 --since "$(T 11)" "$P"
+{ [ "$STATUS" = 0 ] && [ "$(totalline | awk '{print $2}')" = 0.00 ]; } \
+  && ok "--session combines with the window" \
+  || ko "--session with --since: exit $STATUS, $(totalline)"
+
+run --session s3 "$P"
+{ [ "$STATUS" = 2 ] && grep -q 's3' "$WORK/stderr"; } \
+  && ok "a session absent from every directory exits 2 and says so on stderr" \
+  || ko "--session s3 exited $STATUS"
+
+run "$P" --session
+[ "$STATUS" = 2 ] && ok "--session without a value exits 2" || ko "--session as last argument exited $STATUS"
+
+run --session s1/subagents/agent-a "$P"
+{ [ "$STATUS" = 2 ] && grep -q 'not a path' "$WORK/stderr"; } \
+  && ok "a session id with a / is refused: a subagent log is not a coordinator" \
+  || ko "--session s1/subagents/agent-a exited $STATUS"
+
+run --session "" "$P"
+{ [ "$STATUS" = 2 ] && grep -q 'empty' "$WORK/stderr"; } \
+  && ok "--session with an empty id exits 2, not the total of every session" \
+  || ko "--session '' exited $STATUS"
+
+run --session= "$P"
+{ [ "$STATUS" = 2 ] && grep -q 'empty' "$WORK/stderr"; } \
+  && ok "--session= with an empty id exits 2" \
+  || ko "--session= exited $STATUS"
+
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total token-cost test(s) failed"
   exit 1

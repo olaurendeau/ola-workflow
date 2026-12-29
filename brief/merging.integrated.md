@@ -54,6 +54,24 @@ Say so and stop; do not look for a way around it.
 A file under one of those paths, or an added line matching one of those patterns, means the
 human merges. Say so and stop; do not look for a way around it.
 {{/approval_merge_when}}
+{{#base_not_default}}
+
+A merge into {{base}} closes nothing: `Closes #<task>` only acts on the default branch of the repository, {{default_branch}}.
+Whoever merged, the human or the coordinator, the coordinator closes the task right after, with a comment that cites the pull request:
+
+    gh issue close <task> --comment "Closed by #<N>, merged into {{base}}."
+
+It then closes the epic when no open task has it as its parent. The first command prints the
+epic of the task (nothing when it has none), the second counts the open sub-issues of that epic,
+every page of them, whatever their number:
+
+    gh issue view <task> --json parent --jq '.parent.number // empty'
+    gh api --paginate --slurp "repos/{owner}/{repo}/issues/<epic>/sub_issues?per_page=100" | jq '[.[][] | select(.state == "open")] | length'
+
+When it prints 0 (and when it prints nothing, the command failed: run it again, do not close), close the epic with a comment that names the last pull request:
+
+    gh issue close <epic> --comment "Last task closed by #<N>."
+{{/base_not_default}}
 
 ### The RFR label
 

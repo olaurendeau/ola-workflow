@@ -489,6 +489,127 @@ if [ $? = 2 ] && grep -q 'nobody' "$WORK/rerr"; then
 else
   ko "an unknown role is not refused first"
 fi
+
+# --- A base that is not the default branch: the task is closed by the coordinator ----------
+# `Closes #N` acts only on the default branch of the repository, which the clone knows as
+# origin/HEAD (no network). Only when it resolves to another branch than the base does the
+# Merging section say who closes the task, and the state command read the body of the PR.
+set_origin_head() { # set_origin_head <branch>, or nothing to remove it
+  if [ $# -gt 0 ]; then
+    git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD "refs/remotes/origin/$1"
+  else
+    git -C "$REPO" symbolic-ref --delete refs/remotes/origin/HEAD 2>/dev/null
+  fi
+}
+CLOSE_LINE='Whoever merged, the human or the coordinator, the coordinator closes the task right after, with a comment that cites the pull request:'
+BODY_FLAG='closingIssuesReferences,body --jq'
+OLD_STATE_CMD='    gh pr list --state open --json number,headRefOid,labels,closingIssuesReferences --jq '"'"'.[] | "PR #\(.number) \(.headRefOid) \(if any(.labels[]; .name == "RFR") then "RFR" else "-" end) closes \([.closingIssuesReferences[].number | "#\(.)"] | join(","))"'"'"
+
+printf '%s\n' '{"mode":"integrated","base_branch":"develop"}' >"$REPO/.claude/workflow.json"
+set_origin_head master
+run_brief
+cp "$WORK/bout" "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the paragraph that has the coordinator close the task is printed" \
+  grep -qxF -- "$CLOSE_LINE" "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the state command reads the body of the pull request" \
+  grep -qF -- "$BODY_FLAG" "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the default branch is named" \
+  grep -qF -- 'only acts on the default branch of the repository, master' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the command that closes the epic reads the parent of the task" \
+  grep -qE '^    gh issue view <task> --json parent ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the open tasks of the epic are counted on its own sub-issues, every page" \
+  grep -qE '^    gh api --paginate --slurp "repos/\{owner\}/\{repo\}/issues/<epic>/sub_issues[^"]*" \| jq ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the epic count has no bound that could miss a task" \
+  bash -c '! grep -E "^    gh .*(issues/<epic>/sub_issues|select\(\.parent\.number == <epic>\))" "$1" | grep -qE -- "--limit"' _ "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the state is also taken back from the merged pull requests of the base" \
+  grep -qE '^    gh pr list --state merged --base develop ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the merged pull requests are sorted by update date, not by creation date" \
+  grep -qE '^    gh pr list --state merged --base develop .*--search "sort:updated-desc"' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the state of each task a merged pull request cites is read on the task itself" \
+  grep -qE '^    gh issue view <task> --json state --jq ' "$WORK/notdefault"
+bcheck "base develop, origin/HEAD on master: the open-task list, bounded, is not what says a cited task is open" \
+  bash -c '! grep -qF -- "still open in the second command" "$1"' _ "$WORK/notdefault"
+
+# The jq program of the state command, taken out of the brief and run on a sample.
+jq_of_state_command() { # the program between `--jq '` and the closing quote of the pull request listing
+  grep -F -- "$BODY_FLAG" "$1" | sed -e "s/^.*--jq '//" -e "s/'\$//"
+}
+jq_of_state_command "$WORK/notdefault" >"$WORK/state.jq"
+bcheck "the state command's jq program was found" test -s "$WORK/state.jq"
+state_line() { # state_line <json of one pull request> → the line the program prints
+  printf '[%s]' "$1" | jq -r -f "$WORK/state.jq" 2>&1
+}
+same_line() { # same_line <ok label> <ko label>: $got is $want
+  if [ "$got" = "$want" ]; then ok "$1"; else ko "$2"; fi
+}
+PR='"number":7,"headRefOid":"abc","labels":[]'
+want='PR #7 abc - closes #12'
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[],"body":"Short.\n\nCloses #12\n\nChecked."}')
+same_line "no closing reference and a body saying Closes #12: closes #12" "empty closingIssuesReferences, body Closes #12 (got: $got)"
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[{"number":5},{"number":6}],"body":"Closes #12"}')
+want='PR #7 abc - closes #5,#6'
+same_line "closing references given: those, not the body" "closing references given (got: $got)"
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[],"body":null}')
+want='PR #7 abc - closes '
+same_line "a null body and no reference: closes nothing" "null body (got: $got)"
+got=$(state_line '{'"$PR"',"closingIssuesReferences":[],"body":"No task here."}')
+same_line "a body with no Closes line and no reference: closes nothing" "body without Closes (got: $got)"
+got=$(state_line '{"number":8,"headRefOid":"def","labels":[{"name":"RFR"}],"closingIssuesReferences":[],"body":"Closes #3\nCloses #4"}')
+want='PR #8 def RFR closes #3,#4'
+same_line "the RFR label and two Closes lines in the body" "RFR and two Closes (got: $got)"
+
+# The jq program that counts the open sub-issues of the epic, run on the pages `gh api --slurp` gives.
+grep -E '^    gh api --paginate --slurp .*issues/<epic>/sub_issues' "$WORK/notdefault" \
+  | sed -e "s/^.*| jq '//" -e "s/'\$//" >"$WORK/count.jq"
+bcheck "the epic count's jq program was found" test -s "$WORK/count.jq"
+count_of() { # count_of <pages as JSON> → what the program prints
+  printf '%s' "$1" | jq -r -f "$WORK/count.jq" 2>&1
+}
+O='{"number":1,"state":"open"}'; C='{"number":2,"state":"closed"}'
+got=$(count_of "[[$O,$C],[$O]]"); want=2
+same_line "epic count: an open sub-issue on each of two pages: 2" "epic count, two pages (got: $got)"
+got=$(count_of "[[$C,$C],[$C]]"); want=0
+same_line "epic count: only closed sub-issues: 0" "epic count, all closed (got: $got)"
+got=$(count_of "[[$C,$C],[$C,$C],[$O]]"); want=1
+same_line "epic count: the open one is on the last page: 1, not 0" "epic count, open on last page (got: $got)"
+got=$(count_of "[[]]"); want=0
+same_line "epic count: a sub-issue-less epic: 0" "epic count, no sub-issue (got: $got)"
+got=$(count_of ""); want=
+same_line "epic count: when gh printed nothing, the count prints nothing rather than 0" "epic count on no input (got: $got)"
+
+# The merged pull requests of the base: the state command that lists the tasks they closed.
+grep -E '^    gh pr list --state merged --base develop ' "$WORK/notdefault" \
+  | sed -e "s/^.*--jq '//" -e "s/'\$//" >"$WORK/merged.jq"
+bcheck "the merged pull requests' jq program was found" test -s "$WORK/merged.jq"
+merged_lines() { # merged_lines <JSON array of pull requests> → the lines the program prints
+  printf '%s' "$1" | jq -r -f "$WORK/merged.jq" 2>&1
+}
+got=$(merged_lines '[{"number":9,"body":"Closes #4\n\nChecked."},{"number":8,"body":"No task."},{"number":7,"body":null},{"number":6,"body":"Closes #1\nCloses #2"}]')
+want='merged PR #9 closes #4
+merged PR #6 closes #1,#2'
+same_line "merged pull requests: one line for each that closes a task, none for the others" "merged pull requests (got: $got)"
+
+# Base equal to the default branch, or no origin/HEAD at all: the brief of today, to the byte.
+printf '%s\n' '{"mode":"integrated","base_branch":"develop"}' >"$REPO/.claude/workflow.json"
+set_origin_head
+run_brief
+cp "$WORK/bout" "$WORK/no-origin-head"
+set_origin_head develop
+run_brief
+if [ "$RC" = 0 ] && cmp -s "$WORK/bout" "$WORK/no-origin-head"; then
+  ok "base equal to origin/HEAD: the brief is the one of a clone with no origin/HEAD, to the byte"
+else
+  ko "base equal to origin/HEAD changed the brief"
+fi
+bcheck "without origin/HEAD: neither the paragraph nor the body in the state command, and the state command of today" \
+  bash -c '! grep -qF -- "$1" "$3" && ! grep -qF -- "$2" "$3" && grep -qxF -- "$4" "$3"' _ "$CLOSE_LINE" "$BODY_FLAG" "$WORK/no-origin-head" "$OLD_STATE_CMD"
+# No base_branch in the profile: it is origin/HEAD itself, so it is the default branch.
+printf '%s\n' '{"mode":"integrated"}' >"$REPO/.claude/workflow.json"
+set_origin_head master
+run_brief
+bcheck "no base_branch, origin/HEAD on master: the base is the default branch, nothing is added" \
+  bash -c '! grep -qF -- "$1" "$3" && ! grep -qF -- "$2" "$3"' _ "$CLOSE_LINE" "$BODY_FLAG" "$WORK/bout"
+set_origin_head
 printf '%s\n' '{"mode":"integrated"}' >"$REPO/.claude/workflow.json"
 
 # --- No text in the script ---------------------------------------------------------------

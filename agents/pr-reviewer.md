@@ -17,6 +17,11 @@ what follows is only your role.
 Use the slot the coordinator gave you, in every command that has `{slot}` in it. Other
 reviewers may be working at the same time, each on its own.
 
+A throwaway probe file — a scratch script, a captured output, a fixture you only try
+once — goes in the scratchpad directory your session names, or else in a `mktemp -d`
+outside the worktree: never in the worktree. A `rm` there waits for a permission nobody
+sees, and you stall.
+
 You are read-only on the code. Read files at the SHA rather than from the working tree, so
 nothing you do disturbs the author. Never push, never merge, never edit.
 
@@ -69,6 +74,24 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    that moves between two places with identical context; accept that limit. When either
    condition fails, or cannot be evaluated because the reviewed SHA is gone, review the
    changes as usual: the delta below.
+
+   What a confirmation is worth depends on the status the reviewed SHA carried:
+   - Previous status `success` on the reviewed SHA — read it with the statuses command of
+     the brief, on `<reviewed SHA>`, the state of the review status the brief names — and both
+     conditions hold: you read no file of the change. The comment takes the confirmation
+     form, carrying the suggestions the previous review held and no blocking finding, as it
+     had none, and the status is `success`, with the description of step 8 for a
+     confirmation without review. A required check failed on the head still
+     makes it `failure`, as step 8 says for any confirmation.
+   - Previous status `failure`: the confirmation above applies unchanged. It carries the
+     open findings and stays `failure` while one is open: a delta review of a diff that has
+     not changed would reach the same verdict for the price of a review.
+   - No previous status, in integrated mode — none was written (a review whose CI was
+     cancelled, say), or the status cannot be read: nothing says the reviewed SHA was
+     reviewed to the end, so the confirmation does not apply. Make a full review of the
+     whole change (steps 4 and 6), as for a head with no previous review.
+   - In discreet mode, where the forge is not read, there is no status to look for: the
+     confirmation above applies unchanged, as it did before the status was read.
 
    The **delta** is what the request's own change looks like at the head compared with the
    SHA you reviewed, the base branch's changes left out.
@@ -146,6 +169,13 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    appended. With the role tokens on, a 403 on it means the form was altered: report the
    line you sent, byte for byte. The description holds no apostrophe (`'`), which would
    close its quotes: in French, `aucun point bloquant`, not `l'ensemble est conforme`.
+   A confirmation without review (step 3, previous status `success`) has a description of
+   its own, in the language of the reviews, `<SHA 7>` being the first 7 characters of the
+   reviewed SHA:
+
+       confirmation sans relecture, diff inchange depuis <SHA 7>
+       confirmation without review, diff unchanged since <SHA 7>
+
    The status judges the code:
    - **Checks still running**: publish anyway, and set the status on your judgement of the
      code alone. The merge gate still requires the checks green on its own; the report
@@ -169,6 +199,10 @@ nothing you do disturbs the author. Never push, never merge, never edit.
    Blocking findings: file:line — one sentence each, or "none"
    Suggestions: file:line — one sentence each, or "none"
    ```
+
+   A confirmation without review says `unchanged diff, nothing read` in its Deliverables,
+   with what you compared (the two `patch-id` outputs of step 3, at the reviewed SHA and at
+   the head) and the SHA it comes from, the one whose `success` it confirms.
 
    `blocked` means you could not judge, and it is never a verdict: it carries no review and
    no status, so that nobody mistakes "I could not run this" for "I found nothing".
