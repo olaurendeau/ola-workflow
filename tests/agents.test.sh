@@ -2756,6 +2756,82 @@ case $step7 in
   *) ko "coordinator: step 7 lacks one of the two reasons a pull request is the human's" ;;
 esac
 
+# Lever 2 of the epic on a base that moves: merging leaves the other pull requests behind, and
+# only the next one to merge catches up, when the gate requires it, after the rest of the gate.
+case $step7 in
+  *'another open pull request now behind the base branch'*|*'needs its developer to catch up'*)
+    ko "coordinator: step 7 still has every pull request left behind catch up after a merge" ;;
+  *) ok "coordinator: step 7 does not have every pull request left behind catch up" ;;
+esac
+case $step7 in
+  *'A pull request that merging left behind keeps its SHA, its review and its status; only its RFR label may change.'*'It catches up only when the merge gate requires it and it is the next to merge.'*)
+    ok "coordinator: step 7 leaves a pull request behind untouched until it is the next to merge" ;;
+  *) ko "coordinator: step 7 does not say a pull request left behind catches up only when it is the next to merge" ;;
+esac
+case $step7 in
+  *'After every merge on the base branch, whoever made it'*'read the gate again'*'carries `RFR`'*'The RFR label'*) ok "coordinator: step 7 rereads the gate of each RFR pull request after a merge" ;;
+  *) ko "coordinator: step 7 does not reread the gate of each RFR pull request after a merge" ;;
+esac
+case $step7 in
+  *'The next to merge is the head of its own queue: the oldest open pull request in it'*'smallest number'*'everything else in the gate holds'*)
+    ok "coordinator: step 7 defines the next to merge" ;;
+  *) ko "coordinator: step 7 does not define the next pull request to merge" ;;
+esac
+# The catch-up is asked last: after the checks, the status, the security review and the suggestions.
+case $step7 in
+  *'Ask for the catch-up only once the rest of the gate holds'*'checks'*'status'*'security review'*'suggestions'*'never from a pull request whose review, checks or suggestions are not ready'*)
+    ok "coordinator: step 7 asks for the catch-up only after the rest of the gate" ;;
+  *) ko "coordinator: step 7 does not order the catch-up after the rest of the gate" ;;
+esac
+# The new head SHA is verified, not assumed: the gate is read again on it, and the merge is pinned to it.
+case $step7 in
+  *'the gate is read again on that SHA'*'the merge is pinned to that SHA only'*)
+    ok "coordinator: step 7 rereads the gate on the new head SHA and pins the merge to it" ;;
+  *) ko "coordinator: step 7 does not reread the gate on the new head SHA" ;;
+esac
+# When the human merges, the catch-up happens when RFR goes on, for the head pull request alone.
+case $step7 in
+  *"the human's to merge"*'it catches up before you put `RFR` on it, for the head of the human'*'queue only, whether or not it carries `RFR` now'*)
+    ok "coordinator: step 7 catches up the human's pull request when RFR goes on, the head of its queue only" ;;
+  *) ko "coordinator: step 7 does not say when a pull request the human merges catches up" ;;
+esac
+
+# A merge on the base is a merge whoever made it: the human's, another session's, as much as the
+# coordinator's own, noticed at the next event.
+case $step7 in
+  *'whoever made it (you, the human, another session)'*'A merge you did not make is noticed at your next event'*)
+    ok "coordinator: step 7 rereads the RFR gates after any merge on the base, whoever made it" ;;
+  *) ko "coordinator: step 7 rereads the RFR gates only after the coordinator's own merges" ;;
+esac
+# Two queues, each with its own head: a pull request waiting for the human never stops the
+# coordinator's merges, nor the reverse.
+case $step7 in
+  *'two queues, each with its own head, told apart by who merges, whatever the label: the pull requests you merge, and the pull requests the human merges'*'never stops your merges, nor the reverse'*)
+    ok "coordinator: step 7 keeps two queues, the human's never stops the coordinator's" ;;
+  *) ko "coordinator: step 7 does not separate the coordinator's queue from the human's" ;;
+esac
+# A queue is defined by who merges, not by the label: the brief takes RFR off a pull request that
+# fell behind, and the coordinator's own carry it before their merge.
+case $step7 in
+  *'told apart by who merges, whatever the label'*'sensitive path'*'sensitive pattern'*'*Merging*'*)
+    ok "coordinator: step 7 tells the two queues apart by who merges" ;;
+  *) ko "coordinator: step 7 does not tell the queues apart by who merges" ;;
+esac
+case $step7 in
+  *'the pull requests the human merges (the ones that carry `RFR`)'*)
+    ko "coordinator: step 7 defines the human's queue by the RFR label" ;;
+  *) ok "coordinator: step 7 does not define the human's queue by the RFR label" ;;
+esac
+case $step7 in
+  *'The label defines no queue'*'a pull request behind the base branch has lost it'*'yours carry it before their merge'*)
+    ok "coordinator: step 7 says why the label cannot define a queue" ;;
+  *) ko "coordinator: step 7 does not say why the label cannot define a queue" ;;
+esac
+# The file wraps near 92 columns: step 7 has no line much wider.
+wide=$(awk '/^7\. \*\*Merge\*\*/{on=1} on && /^8\. /{exit} on && length > 95' "$ROOT/agents/coordinator.md" | wc -l | tr -d ' ')
+if [ "$wide" = 0 ]; then ok "coordinator: step 7 wraps near 92 columns"
+else ko "coordinator: step 7 has $wide line(s) over 95 columns"; fi
+
 # Design: where it is documented, where it is staged, and whether it may leave the machine.
 # Publishing an artifact sends the page to claude.ai, so in discreet mode it waits for the
 # human's yes — the brief says so, and says nothing about committing it to the repository.
