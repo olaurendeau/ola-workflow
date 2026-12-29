@@ -58,3 +58,15 @@ C13 #314: A reviewable pull request says never to remove a test to get under the
 C14 #314: A reviewable pull request says never to remove a test to get under the limit
 C15 #314: A reviewable pull request says never to remove a test to get under the limit
 C16 #314: A reviewable pull request says never to remove a test to get under the limit
+#
+# #310: the keychain "What stops you" adds a bullet saying a command that runs one of the forms
+# with anything around it is refused, with the exact form. The cases below are the ones whose
+# tokens are on, as for #276.
+C01 #310: What stops you tells a form with anything around it is refused, with the exact form
+C02 #310: What stops you tells a form with anything around it is refused, with the exact form
+C03 #310: What stops you tells a form with anything around it is refused, with the exact form
+C09 #310: What stops you tells a form with anything around it is refused, with the exact form
+C11 #310: What stops you tells a form with anything around it is refused, with the exact form
+C12 #310: What stops you tells a form with anything around it is refused, with the exact form
+C15 #310: What stops you tells a form with anything around it is refused, with the exact form
+C16 #310: What stops you tells a form with anything around it is refused, with the exact form

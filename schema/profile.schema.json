@@ -34,6 +34,17 @@
       "description": "The branch PRs target and nobody may push to. Defaults to main.",
       "type": "string"
     },
+    "branches": {
+      "description": "The branches of the project beyond its base. Absent: the project has only its base branch.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "production": {
+          "description": "The branch where a release arrives, when it is not the base branch (the base stays `base_branch`). A pull request between the base and this branch, in either direction, is merged by a merge commit whatever `merge.method` says. See `merge.method`.",
+          "type": "string"
+        }
+      }
+    },
     "check": {
       "description": "How this project checks itself. These commands are the contract between the developers, the reviewer and CI.",
       "type": "object",
@@ -92,6 +103,23 @@
           "description": "What a pull request behind the base branch may do. never (the default): it must catch up before it is merged. no-common-file: it is merged as it is when it merges without conflict, no file is both in what it changes and in what the base received since their merge base, and the required checks are green on the base's own head. A value the schema refuses is read as never.",
           "enum": ["never", "no-common-file"],
           "errorMessage": "Invalid profile: `merge.behind` must be \"never\" or \"no-common-file\" (got: {value})."
+        },
+        "method": {
+          "description": "How a pull request is merged, by the branch it targets. A pull request between the base branch and `branches.production`, in either direction, is merged by a merge commit whatever this key says: this key rules the others. `base` rules the other pull requests to the base branch, and `production` the other pull requests to the production branch (a hotfix); `production` needs `branches.production`. Each is squash (the default) or merge. A value the schema refuses is read as squash.",
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "base": {
+              "description": "squash (the default) or merge, for the other pull requests to the base branch.",
+              "enum": ["squash", "merge"],
+              "errorMessage": "Invalid profile: `merge.method.base` must be \"squash\" or \"merge\" (got: {value})."
+            },
+            "production": {
+              "description": "squash (the default) or merge, for the other pull requests to the production branch. Refused without `branches.production`.",
+              "enum": ["squash", "merge"],
+              "errorMessage": "Invalid profile: `merge.method.production` must be \"squash\" or \"merge\" (got: {value})."
+            }
+          }
         },
         "areas_ignore": {
           "description": "Globs of paths that do not count as a common file when `merge.behind` is no-common-file: documentation, generated files. A conflict under them still refuses. Absent: an empty list. A list that is no array of strings, or that holds an empty element, an apostrophe or a newline, is read as empty.",
@@ -304,6 +332,31 @@
       "then": {
         "not": {},
         "errorMessage": "Invalid profile: `approval.merge` and `merge.sensitive_*` are both set; keep only one."
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": ["merge"],
+        "properties": {
+          "merge": {
+            "type": "object",
+            "required": ["method"],
+            "properties": {
+              "method": { "type": "object", "required": ["production"] }
+            }
+          }
+        },
+        "not": {
+          "required": ["branches"],
+          "properties": {
+            "branches": { "type": "object", "required": ["production"] }
+          }
+        }
+      },
+      "then": {
+        "not": {},
+        "errorMessage": "Invalid profile: `merge.method.production` needs `branches.production`."
       }
     }
   ]

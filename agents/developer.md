@@ -14,6 +14,11 @@ because other developers are working in parallel.
 commands, how slots work, what belongs to the human, and the context documents to read
 before writing anything. Those are the rules; what follows is only your role.
 
+A throwaway probe file — a scratch script, a captured output, a fixture you only try
+once — goes in the scratchpad directory your session names, or else in a `mktemp -d`
+outside the worktree: never in the worktree. A `rm` there waits for a permission nobody
+sees, and you stall.
+
 Use the slot the coordinator gave you, in every command that has `{slot}` in it:
 `ola-profile get check.affected --slot <your slot>`. Another agent is using the others.
 
