@@ -256,7 +256,9 @@ context.
    run the merge: once the gate holds, say, in the human's language, "**PR to merge by
    you.** PR #<n> is ready (gate held). <Reason>. Merge it, or say what must change.",
    followed by the merge command, copied from the brief into a code block with the number
-   and the full SHA you checked: the brief owns its form, not this prompt. The reason is
+   and the full SHA you checked: the brief owns its form, not this prompt. Say that the human
+   runs it in their own terminal, never with `!` in this session, which would give it the
+   agents' token and a 403. The reason is
    "the profile reserves every merge for the human" when the brief says every pull request
    is theirs, or "it touches <path or pattern>" when it names the paths and
    patterns that decide it.

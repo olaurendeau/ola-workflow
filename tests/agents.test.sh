@@ -1269,6 +1269,13 @@ case $wsy in
     ok "brief: the elevated forms are sent alone, with no --jq, and a refusal quotes the line sent" ;;
   *) ko "brief: does not say that an added --jq or pipe breaks the elevated form" ;;
 esac
+# The hook refuses a form with something around it and gives the exact one (#310): a 403 on a
+# form that is not exact is not read as a missing right.
+case $wsy in
+  *'is refused, and the refusal gives the exact form. A 403 on a form that is not exactly this one is not a missing right: resend the bare form once, alone in its own Bash call.'*)
+    ok "brief: a 403 on a form that is not exact says to resend the bare form once" ;;
+  *) ko "brief: does not say that a 403 on a form that is not exact is not a missing right, nor to resend the bare form once" ;;
+esac
 case $wsy in
   *'The `description` of the status holds no apostrophe'*'`aucun point bloquant`'*)
     ok "brief: the status description holds no apostrophe, with a French example without one" ;;
@@ -1548,6 +1555,9 @@ forbid_key preview '(npm run dev|yarn dev|pnpm dev|rails server|https?://localho
 # (agents/coordinator.md, on reading a link) names the tool and runs nothing.
 forbid_key forge '\bglab [a-z]|merge_request\.|GITLAB_TOKEN' \
   'a GitLab command or token'
+# The production branch, and how a pull request to each branch is merged, are the project's: a
+# prompt that names the keys has decided for every project. The brief says what this profile asks.
+forbid_key branches 'branches\.production|merge\.method' 'a production branch or a merge method'
 forbid_key escalation_extra 'escalation_extra' 'the escalation list itself'
 # Who approves each step is the project's: a prompt that names the key, or a value of it, has
 # decided for every project. The prompts cite the brief, which says what this profile asks.
@@ -2656,6 +2666,13 @@ case $step7 in
     ok "coordinator: step 7 says \"PR to merge by you\"" ;;
   *) ko "coordinator: step 7 lacks the \"PR to merge by you\" sentence" ;;
 esac
+# A merge the human runs with `!` in the session inherits the agents' token and gets a 403 (#310):
+# the command is for their own terminal.
+case $step7 in
+  *'runs it in their own terminal, never with `!` in this session'*)
+    ok "coordinator: step 7 says the human merges from their own terminal, not with !" ;;
+  *) ko "coordinator: step 7 does not say the merge command is run in the human's terminal, not with !" ;;
+esac
 # The words handed back are not enough: the human has to be able to copy the merge, so the
 # template carries the brief's command, with the number and the SHA, in a code block. The
 # form itself stays in the brief: the no-hard-coded-merge-form check forbids it here.
@@ -3226,6 +3243,20 @@ case $step6 in
   *'`forge: gitlab`'*'refuses'*'profile is valid'*) ok "workflow-init: step 6 says a refused GitLab profile is the plugin's refusal, not the profile's" ;;
   *) ko "workflow-init: step 6 does not say a refused GitLab profile is valid" ;;
 esac
+
+# --- A throwaway probe file never lands in the worktree (#321) --------------------------
+# A `rm` inside the worktree waits for a permission nobody sees, and the agent stalls. The
+# rule is said before the Steps, where a role reads its constraints, in the two roles that
+# write probes: the developer, and the pr-reviewer, who is read-only on the code but still
+# runs commands that leave files. Squeezed: the sentence wraps in the role.
+for role in developer pr-reviewer; do
+  intro=$(awk '/^## Steps/{exit} {print}' "$ROOT/agents/$role.md" | tr -s '\n ' ' ')
+  case $intro in
+    *'throwaway probe file'*'scratchpad'*'`mktemp -d`'*'outside the worktree'*'never'*'in the worktree'*'`rm`'*'permission'*)
+      ok "$role: a throwaway probe file goes in the scratchpad or a mktemp -d, never in the worktree" ;;
+    *) ko "$role: the introduction does not send a throwaway probe file to the scratchpad or a mktemp -d, away from the worktree" ;;
+  esac
+done
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures of $total agent test(s) failed"

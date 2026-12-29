@@ -80,6 +80,10 @@ How it is wired:
   It checks that the role owns the form (from `agent_type`) and that the project is
   `integrated`, then rewrites the command to run through `hooks/lib/with-token.sh` and allows
   it.
+- A command that runs one of those forms with anything around it (`cd x && gh pr merge …`, a
+  pipe into `tail`, `2>&1`) is refused, and the refusal gives the exact form to send alone, in
+  its own Bash call: it would otherwise leave with the base token and come back a 403 that
+  reads as a missing right. A mention in quotes (an issue body) is not refused.
 - Every other command passes untouched: no rewrite, no decision, and your permission rules
   apply as written. That is deliberate, because a rewritten command is the one the
   permission rules are matched against (measured), so rewriting every command would turn
@@ -126,4 +130,5 @@ agents then use your own login.
 - **The merge gate's conditions.** GitHub checks *who* merges. Whether the checks and the
   review status are green on the head SHA is still the coordinator's to verify.
 - **The main session with no agent.** It has no `agent_type`, so it holds the base token and
-  nothing is elevated. Merge from your own terminal.
+  nothing is elevated. Merge from your own terminal, not with `!` in the session, which has the
+  same base token.

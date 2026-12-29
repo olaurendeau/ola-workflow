@@ -337,6 +337,50 @@ ola_profile_mode() {
   esac
 }
 
+# ola_profile_production [dir] → prints the production branch and returns 0 when
+# `branches.production` is a non-empty string; prints nothing and returns 1 in every other
+# case: key absent, null, an empty string, another type, `branches` that is no object, a
+# profile that cannot be read. It does not compare the name with the base branch: only the
+# brief knows the base it resolved.
+# One jq pass behind the gate, like ola_profile_mode, and not through `get`, which unwraps
+# `["merge"]` and drops a trailing newline: a reader of a format must not rewrite its value.
+ola_profile_production() {
+  local file name
+  file=$(ola_profile_path "${1:-$PWD}") || return 1
+  name=$(jq -r -n "$OLA_PROFILE_GATE
+    | .branches
+    | if type == \"object\" and (.production | type) == \"string\" and .production != \"\"
+      then .production else empty end" "$file" 2>/dev/null)
+  [ -n "$name" ] || return 1
+  printf '%s\n' "$name"
+}
+
+# ola_profile_merge_method <base|production> [dir] → squash | merge, and nothing else.
+# `merge` only when the value is exactly the string "merge": an absent key, a value the
+# schema refuses, a `merge.method` that is no object or a profile that cannot be read all
+# read as squash, which is what a project without the key gets today. For `production`
+# with no production branch (ola_profile_production) it prints nothing and returns 1, and
+# any other role returns 2 with nothing on stdout.
+# The same one-jq-pass rule as ola_profile_production, for the same reason.
+ola_profile_merge_method() {
+  local role=${1:-} file out
+  case $role in
+    base) ;;
+    production) ola_profile_production "${2:-$PWD}" >/dev/null || return 1 ;;
+    *) return 2 ;;
+  esac
+  file=$(ola_profile_path "${2:-$PWD}") || { printf 'squash\n'; return 0; }
+  out=$(jq -r -n --arg role "$role" "$OLA_PROFILE_GATE
+    | .merge
+    | if type == \"object\" then .method else null end
+    | if type == \"object\" then .[\$role] else null end
+    | if . == \"merge\" then \"merge\" else \"squash\" end" "$file" 2>/dev/null)
+  case $out in
+    merge) printf 'merge\n' ;;
+    *) printf 'squash\n' ;;
+  esac
+}
+
 # ola_profile_get_state <dotted.key> [dir] [slot] → one value, and three statuses.
 # The long name is deliberate: this is the primitive, and it is the dangerous door.
 # Status: 0 a value, 3 the profile is fine but holds no such key, 1 no usable profile.
