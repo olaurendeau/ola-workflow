@@ -50,6 +50,10 @@ Use the slot the coordinator gave you, in every command that has `{slot}` in it:
 3. **Build test-first.** For each criterion: a failing test, then make it pass, then tidy.
    Run only the test you are writing, for red and for green. Done when every criterion has a test that fails without your change. A test written after
    the code proves the code runs; a test written before it proves the criterion.
+   Put the task's tests in `tests/agents.d/<issue>-<slug>.sh` and the differences it means in
+   the brief in `scripts/brief-intended-differences.d/<issue>`, never at the end of
+   `tests/agents.test.sh` or of `scripts/brief-intended-differences`: a block appended there
+   conflicts with every other open pull request.
 
 4. **Check** with the affected command from the brief, run once, at the end, then its cleanup
    if it has one, so the next agent finds its slot free. Run a full or end-to-end suite again

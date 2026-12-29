@@ -19,9 +19,9 @@
 # merges: this is why the explanation lives here, in a file the base always supplies, and
 # not beside the job.
 #
-# A difference meant is marked in scripts/brief-intended-differences (see "The differences
-# meant" below): shown, counted apart, not a failure, and only in the pull request that adds
-# the line.
+# A difference meant is marked in scripts/brief-intended-differences.d/<issue>, or in
+# scripts/brief-intended-differences (see "The differences meant" below): shown, counted
+# apart, not a failure, and only in the pull request that adds the line.
 #
 # Exit 0: no difference, or only marked ones. 1: some. 2: the matrix itself cannot be trusted — <rev> is not an
 # ancestor of HEAD (a branch behind would show another pull request's change as its own), a
@@ -191,35 +191,47 @@ render() {
 
 # --- The differences meant ----------------------------------------------------------------
 # A pull request that changes the brief on purpose says which cases it changes, in
-# scripts/brief-intended-differences: one `C05 why` per line, `#` for a comment. Only the
-# lines this branch adds to <rev>'s file count, compared line by line (the code and its
-# reason), not by case: once the request is merged its lines are in <rev> and excuse
-# nothing more, so a marker cannot stay behind to hide the next drift, and a later request
-# that changes C05 again says so with a line of its own, new or replacing the old one. A
-# line naming no case, or giving no reason, stops the matrix: a typo must not pass for a
-# marker. The file is read from the worktree, like the brief it judges.
+# scripts/brief-intended-differences, or better in a file of its own,
+# scripts/brief-intended-differences.d/<issue> (#354: a line appended to the common file put
+# every other open pull request in conflict at each merge): one `C05 why` per line, `#` for a
+# comment, the same format in both. Only the lines this branch adds to <rev>'s files count,
+# compared line by line (the code and its reason), not by case: once the request is merged its
+# lines are in <rev> and excuse nothing more, so a marker cannot stay behind to hide the next
+# drift, and a later request that changes C05 again says so with a line of its own, new or
+# replacing the old one. A line naming no case, or giving no reason, stops the matrix: a typo
+# must not pass for a marker. The files are read from the worktree, like the brief they judge.
 MARKERS=scripts/brief-intended-differences
 MARKS=""        # the lines this branch adds, one `C05 why` each
 INTENDED=" "    # the codes of those lines, between spaces
-if [ -f "$top/$MARKERS" ]; then
-  ALREADY=$'\n'   # the lines of <rev>'s file, each between newlines
-  while read -r code reason; do
-    case $code in "" | "#"*) continue ;; esac
-    ALREADY="$ALREADY$code $reason"$'\n'
-  done < <(git show "$rev:$MARKERS" 2>/dev/null)
+ALREADY=$'\n'   # the lines of <rev>'s files, each between newlines
+rev_markers() { # every file of markers <rev> holds, one after the other
+  git show "$rev:$MARKERS" 2>/dev/null
+  echo
+  local f
+  git ls-tree --name-only "$rev" -- "$MARKERS.d/" 2>/dev/null | while IFS= read -r f; do
+    git show "$rev:$f" 2>/dev/null
+    echo
+  done
+}
+while read -r code reason; do
+  case $code in "" | "#"*) continue ;; esac
+  ALREADY="$ALREADY$code $reason"$'\n'
+done < <(rev_markers)
+for file in "$top/$MARKERS" "$top/$MARKERS".d/*; do
+  [ -f "$file" ] || continue
   while read -r code reason; do
     case $code in "" | "#"*) continue ;; esac
     case " ${IDS[*]} " in
       *" $code "*) ;;
-      *) echo "brief-equivalence: $MARKERS names '$code', which is not a case of the matrix" >&2; exit 2 ;;
+      *) echo "brief-equivalence: ${file#"$top"/} names '$code', which is not a case of the matrix" >&2; exit 2 ;;
     esac
-    [ -n "$reason" ] || { echo "brief-equivalence: $MARKERS: $code has no reason" >&2; exit 2; }
+    [ -n "$reason" ] || { echo "brief-equivalence: ${file#"$top"/}: $code has no reason" >&2; exit 2; }
     case $ALREADY in
       *$'\n'"$code $reason"$'\n'*) ;;
       *) MARKS="$MARKS$code $reason"$'\n'; INTENDED="$INTENDED$code " ;;
     esac
-  done <"$top/$MARKERS"
-fi
+  done <"$file"
+done
 
 compared=0
 different=0
