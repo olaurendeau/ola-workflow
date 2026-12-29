@@ -1,5 +1,6 @@
 ## A reviewable pull request
 At most {{pr_max_lines}} changed lines{{#pr_exclude}}, excluding {{pr_exclude}}{{/pr_exclude}}.
+Never remove a test to get under the limit: split the task, or ask for a decision.
 {{#title_conventional}}
 Title in Conventional Commits form: it becomes the commit message on {{base}}.
 {{/title_conventional}}
