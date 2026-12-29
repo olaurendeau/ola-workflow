@@ -42,8 +42,10 @@ ola_profile_path "$cwd" >/dev/null 2>&1 || exit 0
 # agents still running). The payload carries nothing else that tells such a prompt from a typed
 # one, so the opening tag is the test; the same tag in the middle of a typed prompt is not.
 prompt=$(printf '%s' "$input" | jq -r '.prompt // empty' 2>/dev/null)
-case "$prompt" in
-  '<task-notification>'* | [[:space:]]*'<task-notification>'*) exit 0 ;;
+# Leading whitespace is dropped first, so the tag has to come right after it: a pattern with
+# `[[:space:]]*` before the tag would also match a typed prompt with the tag anywhere later.
+case "${prompt#"${prompt%%[![:space:]]*}"}" in
+  '<task-notification>'*) exit 0 ;;
 esac
 
 transcript=$(printf '%s' "$input" | jq -r '.transcript_path // empty' 2>/dev/null)

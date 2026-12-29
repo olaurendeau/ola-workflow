@@ -84,6 +84,10 @@ out=$(run "$PROJECT" "$log" "what is <task-notification> in this log?")
 [ "$out" = "$(line 70)" ] && ok "the tag in the middle of a typed prompt: the line (only a prompt that starts with it is silent)" ||
   ko "the tag in the middle of a typed prompt: got '$out'"
 
+out=$(run "$PROJECT" "$log" " what is <task-notification> in this log?")
+[ "$out" = "$(line 70)" ] && ok "a typed prompt that starts with a space, the tag later: the line (the tag must open the prompt)" ||
+  ko "a typed prompt with a leading space, the tag later: got '$out'"
+
 # --- under the hour, nothing ---------------------------------------------------------
 log=$WORK/fifty-nine.jsonl
 { entry assistant 3540; entry user 3530; } >"$log"
@@ -167,6 +171,9 @@ else
   ko "the description of hooks.json does not name the pause hook"
 fi
 
-echo
-echo "$((total - failures))/$total passed"
-[ "$failures" -eq 0 ]
+# The two forms tests/run.sh reads: it checks the announced count against the verdicts printed.
+if [ "$failures" -gt 0 ]; then
+  echo "$failures of $total pause test(s) failed"
+  exit 1
+fi
+echo "all $total pause tests passed"
