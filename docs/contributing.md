@@ -17,7 +17,7 @@ scripts/spike/gitlab-forge.sh --dry-run  # prints what the GitLab spike measures
 scripts/spike/github-write-probe.sh --dry-run  # prints what the GitHub write-probe spike measures and the token creation URLs, offline; a real run is the human's, on throwaway repositories with three throwaway tokens
 scripts/spike/gitlab-write-probe.sh --dry-run  # prints what the GitLab write-probe spike measures and where its tokens are made, offline; a real run is the human's, on a throwaway project of gitlab.com with the agents' bot token and the human's own tokens (progress on stderr, each call bounded)
 scripts/spike/claude-permissions.sh --dry-run  # prints the cases of the "ask rule against the hook's allow" spike, offline; a real run calls claude, billed to the human who starts it
-scripts/brief-equivalence.sh [<rev>]  # renders 16 profiles with this worktree's brief and with <rev>'s (default origin/main), and shows what differs: nothing, for a refactor. The CI fails on a difference unless the pull request marks the case in scripts/brief-intended-differences (`C05 why`, one per line; only the lines the pull request adds count)
+scripts/brief-equivalence.sh [<rev>]  # renders 16 profiles with this worktree's brief and with <rev>'s (default origin/main), and shows what differs: nothing, for a refactor. The CI fails on a difference unless the pull request marks the case in scripts/brief-intended-differences.d/<issue> (`C05 why`, one per line; only the lines the pull request adds count)
 scripts/token-cost.sh [--since D] [--until D] [--session ID] <dir>...  # weighted token cost per role, per model and per PR, raw and in $, from ~/.claude/projects/<slug>/; `--session` keeps one session (its main log and its subagents)
 ```
 
@@ -56,6 +56,17 @@ main, and at most 1000 changed lines. It is merged by the coordinator, once its 
 the review status are green on its head; a change to a sensitive path of the profile is
 merged by the human. The form of the description is the one `ola-workflow-brief` prints:
 this page does not copy it, so that it cannot drift from it.
+
+A new task adds its tests in `tests/agents.d/<issue>-<slug>.sh` and the differences it means
+in the brief in `scripts/brief-intended-differences.d/<issue>`, and never at the end of
+`tests/agents.test.sh` or of `scripts/brief-intended-differences`: a block appended there puts
+every other open pull request in conflict at each merge, while a new file conflicts with none
+and merges nothing silently (`merge=union` would, on two edits of the same block).
+`tests/agents.test.sh` sources every `tests/agents.d/*.sh` in lexical order after its own
+blocks, with its helpers (`ok`, `ko`, `ROOT`) and its counter, so the count it announces
+includes them; `scripts/brief-equivalence.sh` reads every file of
+`scripts/brief-intended-differences.d/` in the same format as the common file. The blocks
+that are already in the two common files stay where they are.
 
 ### When a change needs a decision entry
 
