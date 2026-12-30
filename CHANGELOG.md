@@ -1,5 +1,65 @@
 # Changelog
 
+## 0.12.0
+
+**Merging and catching up the base cost less, the brief can be printed per role, the profile can
+name a production branch, and the coordinator's session gets lighter.** Nothing here breaks an
+existing profile: every new key (`merge.behind`, `merge.areas_ignore`, `branches.production`,
+`merge.method`) is optional, and without it the brief behaves as before. The brief itself gains
+four things whatever the profile: a line at the top saying whether the local profile differs from
+the one on `origin/<base>`, or that it cannot be compared (#313, integrated mode only); a line in
+"A reviewable pull request" saying never to remove a test to get under the limit (#314); a
+paragraph in "Keeping context small" naming the coordinator's one background wait on CI (#319);
+and, for a profile with the keychain tokens on, a bullet under "What stops you" saying that a
+command wrapping an elevated form is refused, with the exact form (#310). In integrated mode the
+brief also runs a bounded `git fetch` of the base (10 s, silent offline, never blocking).
+
+- Merging and catching up the base (#300, #303, #304, #305, #308, #309, #310, #322, #330, #332,
+  #348): a new optional `merge.behind` key (`never`, the default, or `no-common-file`) and a
+  `merge.areas_ignore` list let the "Merging" section accept a pull request that is behind the base
+  when it merges cleanly and shares no file with what the base received, the base being green; with
+  the key unset the section is byte for byte what it was. After a merge, the coordinator no longer
+  makes every late pull request catch up: only the next one to merge does, in two queues (what the
+  coordinator merges, what the human merges), and the gate is read again on the new SHA. The
+  pr-reviewer confirms a catch-up whose diff did not change, after a `success`, without reading any
+  file. The `elevate.sh` hook refuses a command that runs an elevated form with anything around it
+  (`cd x && gh pr merge`, a pipe to `tail`) and says the exact form (decision 0020). When the base
+  is not the default branch of the repository, `Closes #N` does nothing: the brief says so, the
+  state read-back reads `Closes #N` from the pull request body, and the coordinator closes the task,
+  then the epic, after the merge.
+- `ola-workflow-brief --role <name>` (#324, #347): prints only the sections a role reads, for
+  instance without "Security review" and "Merging" for the developer. Without `--role` the output
+  is identical byte for byte; an unknown role exits 2 and lists the roles (decision 0021).
+- The brief warns of a stale profile (#313, #346): in integrated mode it fetches the base, bounded,
+  and compares `.claude/workflow.json` with the one of `origin/<base>`, leaf by leaf; it names the
+  keys that differ, or says in one line that it could not compare. `OLA_WORKFLOW_NO_FETCH` turns
+  the fetch off (the test runner sets it) and `OLA_WORKFLOW_FETCH_TIMEOUT` sets the bound; both are
+  in `docs/configuration.md`.
+- A production branch and a merge method per target branch (#337, #351): new optional keys
+  `branches.production` and `merge.method.base` / `merge.method.production` (`squash`, the default,
+  or `merge`); the schema refuses `merge.method.production` without `branches.production`. Two
+  readers in `hooks/lib/profile.sh` are the only reading of that format. Nothing calls them yet:
+  the hook (#338) and the brief (#339) will.
+- The coordinator's session (#301, #302, #311, #315, #319, #331, #333, #341, #353): messages to the
+  human write `#N` for a pull request, `●N` for an epic and `○N` for any other issue. A
+  notification that a background agent is waiting on its own work, or a repeated report, gets no
+  answer. When only the CI is left, one background wait (`gh run watch <run id> --exit-status`)
+  wakes the session once at the end of the run, instead of reading the state at every event. A new
+  `UserPromptSubmit` hook, `hooks/pause.sh`, adds a line to the context after more than an hour of
+  pause, and the coordinator offers a fresh session (decision 0023); it never blocks the prompt and
+  stays silent for the report of a background agent.
+- Measuring the cost (#326, #340, #349, #350): `scripts/token-cost.sh --session <id>` keeps one
+  main log and its sub-agents, as a before/after baseline for a coordinator session;
+  `docs/measurement.md` fixes the protocol and the thresholds before any figure (decision 0022).
+- Agents (#314, #321, #334, #352): the architect sizes a task at about 75 % of `pr.max_lines`; the
+  developer reports a pull request opened above 90 % of the limit and never removes a test to get
+  under it; the developer and the pr-reviewer put a throwaway probe file in the session scratchpad,
+  never in the worktree.
+- Tests (#354, #355): a task adds its tests in `tests/agents.d/<issue>-<slug>.sh` and its intended
+  brief differences in `scripts/brief-intended-differences.d/<issue>`, instead of a block at the
+  end of the two shared files that made every other open pull request conflict at each merge. The
+  existing blocks stay where they are.
+
 ## 0.11.0
 
 **Who approves each step is a profile key, GitHub tokens per owner, a write probe at session
