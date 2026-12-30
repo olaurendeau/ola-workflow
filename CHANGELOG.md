@@ -5,7 +5,10 @@
 **Merging and catching up the base cost less, the brief can be printed per role, the profile can
 name a production branch, and the coordinator's session gets lighter.** Nothing here breaks an
 existing profile: every new key (`merge.behind`, `merge.areas_ignore`, `branches.production`,
-`merge.method`) is optional, and without it the brief behaves as before. The brief itself gains
+`merge.method`) is optional, and without it the brief behaves as before, with one exception that
+needs no key: a profile whose base is not the repository's default branch gets a different
+"Memory" section (another `gh pr list`, plus a list of merged pull requests) and a "Merging"
+section that closes the task and the epic after the merge (#348). The brief itself gains
 four things whatever the profile: a line at the top saying whether the local profile differs from
 the one on `origin/<base>`, or that it cannot be compared (#313, integrated mode only); a line in
 "A reviewable pull request" saying never to remove a test to get under the limit (#314); a
