@@ -126,6 +126,11 @@
           "type": "array",
           "items": { "type": "string" }
         },
+        "areas_catch_up": {
+          "description": "Globs of paths that always force a catch-up when `merge.behind` is no-common-file: a pull request that changes a file under one of them catches up with the base before it is merged, whatever the rest of the rule says, and even for a path that `areas_ignore` ignores. For two pull requests that each add a migration, which share no file and do not conflict. Absent or empty: no path forces it. A list that is no array of strings, or that holds an empty element, an apostrophe or a newline, is read as `never`.",
+          "type": "array",
+          "items": { "type": "string" }
+        },
         "sensitive_paths": {
           "description": "Globs no agent may merge: a human does it.",
           "type": "array",
