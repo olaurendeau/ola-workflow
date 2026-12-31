@@ -20,7 +20,12 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
         git diff --name-only --no-renames origin/{{base}}...<SHA> --{{catch_pathspec}}
 
 {{/areas_catch_up_declared}}
+{{#behind_checks_base}}
   - the required checks are green on {{base}}'s own head, {{#tokens_on}}read as What stops you says{{/tokens_on}}{{#tokens_off}}read with the commands below{{/tokens_off}}; none declared means not green
+{{/behind_checks_base}}
+{{#behind_checks_review}}
+  - the status `{{review_status}}` successful on the pull request's own head SHA, above, stands in for the checks of {{base}}'s head: `merge.required_checks` declares none and `merge.behind_checks` is review-status
+{{/behind_checks_review}}
 {{/merge_behind_rule}}
 {{#approval_merge_omitted}}
 - no file touched under: {{merge_sensitive_paths}}{{#merge_sensitive_paths_absent}}(none declared){{/merge_sensitive_paths_absent}}
@@ -32,13 +37,20 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 {{/approval_merge_when}}
 {{#merge_behind_rule}}
 
+{{#behind_checks_base}}
 Accepted risk: the combined code is tested only once it is on {{base}}; the CI of the pull request ran on {{base}} as it was at its last push.
+{{/behind_checks_base}}
+{{#behind_checks_review}}
+Accepted risk: no check tests the combined code, neither before it is on {{base}} nor after; the review ran the checks on the pull request as it was at its head.
+{{/behind_checks_review}}
+{{#behind_checks_base}}
 {{#tokens_off}}
 
 The checks of {{base}}'s own head are read with these commands, <SHA> being `git rev-parse origin/{{base}}`; a check is a job of that name or a status of that context:
 
 {{sha_checks}}
 {{/tokens_off}}
+{{/behind_checks_base}}
 {{/merge_behind_rule}}
 
 {{#approval_merge_human}}

@@ -314,6 +314,59 @@ for catch in '"back/**"' '[1]' '["back/**", 1]' '[""]' '["back/**", ""]' '["a\nb
   fi
 done
 
+# merge.behind_checks: review-status stands in for the checks of the base's head (#359).
+REVIEW_LINE="  - the status \`agent-review\` successful on the pull request's own head SHA, above, stands in for the checks of trunk's head: \`merge.required_checks\` declares none and \`merge.behind_checks\` is review-status"
+REVIEW_RISK="Accepted risk: no check tests the combined code, neither before it is on trunk nor after; the review ran the checks on the pull request as it was at its head."
+for required in '' ',"required_checks":[]'; do
+  merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","behind_checks":"review-status"'"$required"'}}'
+  bcheck "behind_checks review-status (required_checks ${required:-absent}): the bullet of the review status, in the place of the checks of the base" \
+    bash -c 'a=$(grep -nxF -- "$1" "$3" | cut -d: -f1); b=$(grep -nxF -- "$2" "$3" | cut -d: -f1); [ -n "$a" ] && [ -n "$b" ]' _ "$REVIEW_LINE" "$BEHIND_MERGE_LINE" "$WORK/merging"
+  bcheck "behind_checks review-status (required_checks ${required:-absent}): the risk line says no check tests the combined code and what the review ran" \
+    merging_has "$REVIEW_RISK"
+  bcheck "behind_checks review-status (required_checks ${required:-absent}): nothing of the checks of the base's head, nor of the old risk line" \
+    bash -c '! grep -qE "none declared means not green|the required checks are green on trunk|the combined code is tested only once|the CI of the pull request ran" "$1"' _ "$WORK/merging"
+  bcheck "behind_checks review-status (required_checks ${required:-absent}): the rest of the rule and the RFR line stay" \
+    bash -c 'grep -qxF -- "$1" "$4" && grep -qxF -- "$2" "$4" && grep -qxF -- "$3" "$4"' _ "$BEHIND_RULE_LINE" "$BEHIND_FILE_LINE_NOAREAS" "$BEHIND_RFR_LINE" "$WORK/merging"
+  bcheck "behind_checks review-status (required_checks ${required:-absent}), tokens on: no command that reads checks" \
+    bash -c '! grep -qF "gh run view" "$1"' _ "$WORK/merging"
+  merging_of '{"mode":"integrated","base_branch":"trunk","github_tokens":"off","merge":{"behind":"no-common-file","behind_checks":"review-status"'"$required"'}}'
+  bcheck "behind_checks review-status (required_checks ${required:-absent}), tokens off: the bullet, and no reading command of the checks" \
+    bash -c 'grep -qxF -- "$1" "$2" && ! grep -qE "gh run view|commits/<SHA>/status|actions/runs|read with the commands below|are read with these commands" "$2"' _ "$REVIEW_LINE" "$WORK/merging"
+done
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","behind_checks":"review-status","review_status":"human-review"}}'
+bcheck "behind_checks review-status: the bullet names the review status of the profile" \
+  merging_has "${REVIEW_LINE/agent-review/human-review}"
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","behind_checks":"review-status","areas_catch_up":["back/migrations/**"]}}'
+bcheck "behind_checks review-status with areas_catch_up: the catch-up bullet stays, before the review bullet" \
+  bash -c 'a=$(grep -nxF -- "$1" "$3" | cut -d: -f1); b=$(grep -nxF -- "$2" "$3" | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ]' _ "$CATCH_LINE" "$REVIEW_LINE" "$WORK/merging"
+# Anything but the exact value, or a project that declares checks, is read as `base`: the
+# section of the same profile without the key, to the byte.
+for extra in '"behind_checks":"base"' '"behind_checks":"Review-Status"' '"behind_checks":null' '"behind_checks":["review-status"]' '"behind_checks":1' \
+             '"behind_checks":"review-status","required_checks":["ci"]' '"behind_checks":"review-status","required_checks":null' \
+             '"behind_checks":"review-status","required_checks":"ci"'; do
+  withkey='{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file",'"$extra"'}}'
+  nokey=$(jq -c 'del(.merge.behind_checks)' <<<"$withkey")
+  merging_of "$nokey" && cp "$WORK/merging" "$WORK/merging.nokey"
+  merging_of "$withkey"
+  if cmp -s "$WORK/merging" "$WORK/merging.nokey"; then
+    ok "behind_checks ($extra) is read as base: the Merging section is the one without the key, to the byte"
+  else
+    ko "behind_checks ($extra): the Merging section differs from the one without the key"
+  fi
+done
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind_checks":"review-status"}}'
+if cmp -s "$WORK/merging" "$WORK/merging.absent"; then
+  ok "behind_checks review-status without merge.behind: the Merging section is the one without the key, to the byte"
+else
+  ko "behind_checks review-status without merge.behind: the Merging section differs from the one without the key"
+fi
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"never","behind_checks":"review-status"}}'
+if cmp -s "$WORK/merging" "$WORK/merging.absent"; then
+  ok "behind_checks review-status with merge.behind never: the Merging section is the one without the key, to the byte"
+else
+  ko "behind_checks review-status with merge.behind never: the Merging section differs from the one without the key"
+fi
+
 merging_of '{"mode":"integrated","base_branch":"trunk","github_tokens":"off","merge":{"behind":"no-common-file"}}'
 bcheck "tokens off: the clause carries the reading commands of What stops you" \
   bash -c 'grep -qF "gh run view <run id>" "$1" && grep -qF "commits/<SHA>/status" "$1" && grep -qF "actions/runs?head_sha=<SHA>" "$1"' _ "$WORK/merging"
@@ -354,6 +407,15 @@ if env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$DREPO" >"$WORK/dout" 2
   ok "areas_catch_up, discreet mode: nothing of it in the brief"
 else
   ko "areas_catch_up, discreet mode: the brief is empty or mentions the key"
+fi
+
+printf '%s\n' '{"mode":"discreet","base_branch":"trunk","merge":{"behind":"no-common-file","behind_checks":"review-status"}}' \
+  >"$WORK/home/.claude/workflow-profiles/github.com/someone/drepo/profile.json"
+if env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$DREPO" >"$WORK/dout" 2>"$WORK/derr" && [ "$(wc -l <"$WORK/dout")" -ge 20 ] &&
+   ! grep -qE 'behind_checks|review-status|stands in' "$WORK/dout"; then
+  ok "behind_checks, discreet mode: nothing of it in the brief"
+else
+  ko "behind_checks, discreet mode: the brief is empty or mentions the key"
 fi
 
 # A profile behind the base's: said before the rules, with the keys that differ (#313).
@@ -571,9 +633,21 @@ brief_commands "$CATCH_PROFILE" && [ -s "$WORK/rule.catch" ] || ko "witness: the
 if rule_holds "$WORK/m1" pr; then ko "areas_catch_up: the pull request adds a migration, it holds"; else ok "areas_catch_up: the pull request adds a migration, it does not hold"; fi
 migration_scenario m2 0 1
 if rule_holds "$WORK/m2" pr; then ok "areas_catch_up: the pull request touches no migration and the base adds one, it holds"; else ko "areas_catch_up: the pull request touches no migration and the base adds one, it does not hold"; fi
-scenario m3 a.txt 's/seven/pr/' b.txt 's/x/base/'
-git -C "$WORK/m3" mv a.txt renamed.txt && git -C "$WORK/m3" "${GIT_ID[@]}" commit -q -m rename && git -C "$WORK/m3" push -q origin trunk 2>/dev/null
-if rule_holds "$WORK/m3" pr; then ko "areas_catch_up: the base renames a file the pull request edits, outside the migrations, it holds"; else ok "areas_catch_up: the base renames a file the pull request edits, outside the migrations, it does not hold"; fi
+# The pull request renames a file out of the catch-up paths, and shares no file with the base:
+# without the key the rule holds, with it the deleted path under the migrations catches up.
+rule_repo m3
+mkdir -p "$WORK/m3/back/migrations" && printf 'one\n' >"$WORK/m3/back/migrations/0001_init.sql"
+git -C "$WORK/m3" add . && git -C "$WORK/m3" "${GIT_ID[@]}" commit -q -m "first migration" && git -C "$WORK/m3" push -q origin trunk 2>/dev/null
+git -C "$WORK/m3" checkout -q -b pr
+mkdir -p "$WORK/m3/back/old" && git -C "$WORK/m3" mv back/migrations/0001_init.sql back/old/0001_init.sql
+git -C "$WORK/m3" "${GIT_ID[@]}" commit -q -m "rename out of the migrations"
+git -C "$WORK/m3" checkout -q trunk
+edit "$WORK/m3" a.txt 's/one/base/'
+git -C "$WORK/m3" push -q origin trunk 2>/dev/null
+brief_commands "$RULE_PROFILE" || ko "witness: the rule commands are not extracted from the brief"
+if rule_holds "$WORK/m3" pr; then ok "areas_catch_up: the pull request renames a file out of the migrations, no common file, without the key it holds"; else ko "areas_catch_up: the pull request renames a file out of the migrations, without the key, it does not hold"; fi
+brief_commands "$CATCH_PROFILE" && [ -s "$WORK/rule.catch" ] || ko "witness: the catch-up command is not extracted from the brief"
+if rule_holds "$WORK/m3" pr; then ko "areas_catch_up: the pull request renames a file out of the migrations, it holds"; else ok "areas_catch_up: the pull request renames a file out of the migrations, it does not hold"; fi
 brief_commands '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":["/x/**"]}}' && [ -s "$WORK/rule.catch" ] \
   || ko "witness: the catch-up command with a glob git refuses is not extracted from the brief"
 migration_scenario m4 0 0
