@@ -53,8 +53,8 @@ the plugin drives.
 
 A pull request has a title in Conventional Commits form, which becomes the commit message on
 main, and at most 1000 changed lines. It is merged by the coordinator, once its checks and
-the review status are green on its head; a change to a sensitive path of the profile is
-merged by the human. The form of the description is the one `ola-workflow-brief` prints:
+the review status are green on its head; a change that touches `docs/security-precedents.md`
+(`approval.merge`, `human_when.paths`) is merged by the human. The form of the description is the one `ola-workflow-brief` prints:
 this page does not copy it, so that it cannot drift from it.
 
 A new task adds its tests in `tests/agents.d/<issue>-<slug>.sh` and the differences it means
