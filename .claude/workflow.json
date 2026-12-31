@@ -26,7 +26,7 @@
     "behind": "no-common-file"
   },
   "approval": {
-    "merge": "agent",
+    "merge": { "human_when": { "paths": ["docs/security-precedents.md"] } },
     "release": "human"
   },
   "security": {
@@ -40,8 +40,5 @@
   },
   "context": {
     "security_precedents": "docs/security-precedents.md"
-  },
-  "escalation_extra": [
-    "changing which GitHub token a role holds, or what a token may do"
-  ]
+  }
 }
