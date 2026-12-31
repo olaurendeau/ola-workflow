@@ -542,10 +542,13 @@ if [ "$mode" = integrated ]; then
   # empty list is the absence of the key; a value that is no valid list is read as `never` and
   # not as empty, since an empty list would drop the rule the profile asked for and let the
   # pull request through. The lines of the jq are tagged: `i` for an ignored glob, `c` for a
-  # catch-up one.
+  # catch-up one, `r` once when the status of review stands in for the checks of the base's head
+  # (merge.behind_checks is exactly review-status and required_checks is absent or exactly []:
+  # anything else is read as `base`, the section of a profile without the key).
   behind_rule=never
   areas_pathspec=""
   catch_pathspec=""
+  review_stands=""
   if file=$(ola_profile_path "$dir") && behind_read=$(jq -r -n "$OLA_PROFILE_GATE"'
     | (.merge // {}) as $m
     | def valid: type == "array" and all(.[]; type == "string"
@@ -554,7 +557,10 @@ if [ "$mode" = integrated ]; then
       elif ($m | has("areas_catch_up")) and ($m.areas_catch_up | valid | not) then "never"
       else "no-common-file",
         ($m.areas_ignore // [] | if valid then .[] | "i" + . else empty end),
-        ($m.areas_catch_up // [] | .[] | "c" + .)
+        ($m.areas_catch_up // [] | .[] | "c" + .),
+        (if $m.behind_checks == "review-status"
+            and (($m | has("required_checks") | not) or $m.required_checks == [])
+          then "r" else empty end)
       end' "$file" 2>/dev/null); then
     behind_rule=${behind_read%%$'\n'*}
     if [ "$behind_rule" = no-common-file ] && [ "$behind_read" != "$behind_rule" ]; then
@@ -563,6 +569,7 @@ if [ "$mode" = integrated ]; then
         case $glob in
           i*) areas_pathspec="$areas_pathspec ':(exclude,glob)${glob#i}'" ;;
           c*) catch_pathspec="$catch_pathspec ':(glob)${glob#c}'" ;;
+          r*) review_stands=1 ;;
         esac
       done <<<"$areas"
     fi
@@ -573,6 +580,8 @@ if [ "$mode" = integrated ]; then
   flag areas_declared [ -n "$areas_pathspec" ]
   value catch_pathspec "$catch_pathspec"
   flag areas_catch_up_declared [ -n "$catch_pathspec" ]
+  flag behind_checks_review [ -n "$review_stands" ]
+  flag behind_checks_base [ -z "$review_stands" ]
   render memory.integrated
   shows merging && render merging.integrated
 else

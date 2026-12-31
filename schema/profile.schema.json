@@ -104,6 +104,11 @@
           "enum": ["never", "no-common-file"],
           "errorMessage": "Invalid profile: `merge.behind` must be \"never\" or \"no-common-file\" (got: {value})."
         },
+        "behind_checks": {
+          "description": "What stands for the checks of the base's head under `merge.behind` no-common-file. base (the default): the required checks green on the base's own head. review-status: for a project with no CI on its base, the review status of the pull request on its own head; refused beside a non-empty `merge.required_checks`. Any other value is read as base.",
+          "enum": ["base", "review-status"],
+          "errorMessage": "Invalid profile: `merge.behind_checks` must be \"base\" or \"review-status\" (got: {value})."
+        },
         "method": {
           "description": "How a pull request is merged, by the branch it targets. A pull request between the base branch and `branches.production`, in either direction, is merged by a merge commit whatever this key says: this key rules the others. `base` rules the other pull requests to the base branch, and `production` the other pull requests to the production branch (a hotfix); `production` needs `branches.production`. Each is squash (the default) or merge. A value the schema refuses is read as squash.",
           "type": "object",
@@ -362,6 +367,26 @@
       "then": {
         "not": {},
         "errorMessage": "Invalid profile: `merge.method.production` needs `branches.production`."
+      }
+    },
+    {
+      "if": {
+        "type": "object",
+        "required": ["merge"],
+        "properties": {
+          "merge": {
+            "type": "object",
+            "required": ["behind_checks", "required_checks"],
+            "properties": {
+              "behind_checks": { "enum": ["review-status"] },
+              "required_checks": { "minItems": 1 }
+            }
+          }
+        }
+      },
+      "then": {
+        "not": {},
+        "errorMessage": "Invalid profile: `merge.behind_checks` \"review-status\" needs `merge.required_checks` empty or absent."
       }
     }
   ]

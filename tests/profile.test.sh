@@ -1208,6 +1208,20 @@ ap_check '{"mode": "integrated", "merge": {"areas_catch_up": "back/migrations/**
   'merge.areas_catch_up: a bare string is refused'
 ap_check '{"mode": "integrated", "merge": {"areas_catch_up": [1]}}' 'profile/merge/areas_catch_up[0]: expected string, got integer' \
   'merge.areas_catch_up: a non-string element is refused'
+ap_check '{"mode": "integrated", "merge": {"behind": "no-common-file", "behind_checks": "base"}}' '' \
+  'merge.behind_checks: "base" is accepted'
+ap_check '{"mode": "integrated", "merge": {"behind": "no-common-file", "behind_checks": "review-status"}}' '' \
+  'merge.behind_checks: "review-status" is accepted'
+ap_check '{"mode": "integrated", "merge": {"behind_checks": "review-status", "required_checks": []}}' '' \
+  'merge.behind_checks: "review-status" beside an empty required_checks is accepted'
+ap_check '{"mode": "integrated", "merge": {"behind_checks": "Review-Status"}}' \
+  'profile/merge/behind_checks: Invalid profile: `merge.behind_checks` must be "base" or "review-status" (got: "Review-Status").' \
+  'merge.behind_checks: any other value is refused with the exact message'
+ap_check '{"mode": "integrated", "merge": {"behind_checks": "review-status", "required_checks": ["ci"]}}' \
+  'profile: Invalid profile: `merge.behind_checks` "review-status" needs `merge.required_checks` empty or absent.' \
+  'merge.behind_checks: "review-status" beside a non-empty required_checks is refused, once'
+ap_check '{"mode": "integrated", "merge": {"behind_checks": "base", "required_checks": ["ci"]}}' '' \
+  'merge.behind_checks: "base" beside a non-empty required_checks is accepted'
 
 # --- branches.production and merge.method: the production branch, against the real schema ---
 ap_check '{"mode": "integrated", "branches": {"production": "master"}, "merge": {"method": {"base": "squash", "production": "merge"}}}' '' \
