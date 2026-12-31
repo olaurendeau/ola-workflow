@@ -23,19 +23,11 @@
   "merge": {
     "required_checks": ["checks"],
     "review_status": "agent-review",
-    "sensitive_paths": [
-      ".github/**",
-      ".claude-plugin/**",
-      ".claude/**",
-      "hooks/**",
-      "bin/**",
-      "brief/**",
-      "agents/**",
-      "skills/**",
-      "schema/**",
-      "Makefile",
-      "docs/security-precedents.md"
-    ]
+    "behind": "no-common-file"
+  },
+  "approval": {
+    "merge": "agent",
+    "release": "human"
   },
   "security": {
     "paths": [
@@ -50,7 +42,6 @@
     "security_precedents": "docs/security-precedents.md"
   },
   "escalation_extra": [
-    "changing which GitHub token a role holds, or what a token may do",
-    "releasing a version or publishing the marketplace"
+    "changing which GitHub token a role holds, or what a token may do"
   ]
 }
