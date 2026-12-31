@@ -278,6 +278,42 @@ for areas in '"docs/**"' '[1]' '["docs/**", 1]' '[""]' '["docs/**", ""]' '["a\nb
     bash -c 'grep -qF -- "origin/trunk...<SHA> --)" "$1" && ! grep -qF "exclude" "$1" && ! grep -qF areas_ignore "$1"' _ "$WORK/merging"
 done
 
+# merge.areas_catch_up: the paths that always force a catch-up (#358).
+CATCH_LINE='  - no file of the pull request is under the paths of `merge.areas_catch_up`: this exits 0 and prints nothing'
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":["back/migrations/**","front/gen/**"]}}'
+bcheck "areas_catch_up: the bullet names the key, after the common-file bullet and before the checks" \
+  bash -c 'a=$(grep -nxF -- "$1" "$4" | cut -d: -f1); b=$(grep -nxF -- "$2" "$4" | cut -d: -f1); c=$(grep -nxF -- "$3" "$4" | cut -d: -f1); [ -n "$a" ] && [ "$a" -lt "$b" ] && [ "$b" -lt "$c" ]' \
+  _ "$BEHIND_FILE_LINE_NOAREAS" "$CATCH_LINE" "$BEHIND_CHECKS_LINE" "$WORK/merging"
+bcheck "areas_catch_up: one :(glob) per glob, on trunk and never main, in a command of its own" \
+  grep -qxF -- "        git diff --name-only --no-renames origin/trunk...<SHA> -- ':(glob)back/migrations/**' ':(glob)front/gen/**'" "$WORK/merging"
+bcheck "areas_catch_up: the common-file lists are unchanged by it" \
+  bash -c 'grep -qF -- "origin/trunk...<SHA> --) &&" "$1" && ! grep -qF exclude "$1" && ! grep -qF main "$1"' _ "$WORK/merging"
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_ignore":["docs/**"],"areas_catch_up":["back/migrations/**"]}}'
+bcheck "areas_catch_up beside areas_ignore: both clauses, the catch-up command with no exclusion" \
+  bash -c 'grep -qxF -- "$1" "$3" && grep -qxF -- "$2" "$3" && grep -qxF -- "        git diff --name-only --no-renames origin/trunk...<SHA> -- '"'"':(glob)back/migrations/**'"'"'" "$3"' \
+  _ "$BEHIND_FILE_LINE" "$CATCH_LINE" "$WORK/merging"
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file"}}' && cp "$WORK/merging" "$WORK/merging.rule"
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":[]}}'
+if cmp -s "$WORK/merging" "$WORK/merging.rule"; then
+  ok "areas_catch_up []: the Merging section is the one without the key, to the byte"
+else
+  ko "areas_catch_up []: the Merging section differs from the one without the key"
+fi
+merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"areas_catch_up":["back/migrations/**"]}}'
+if cmp -s "$WORK/merging" "$WORK/merging.absent"; then
+  ok "areas_catch_up without merge.behind: the Merging section is the one without the key, to the byte"
+else
+  ko "areas_catch_up without merge.behind: the Merging section differs from the one without the key"
+fi
+for catch in '"back/**"' '[1]' '["back/**", 1]' '[""]' '["back/**", ""]' '["a\nb"]' '["it'"'"'s"]' '{"a":"b"}' 'null'; do
+  merging_of '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":'"$catch"'}}'
+  if cmp -s "$WORK/merging" "$WORK/merging.absent"; then
+    ok "areas_catch_up $catch is read as never: the Merging section is the one without merge.behind, to the byte"
+  else
+    ko "areas_catch_up $catch: the Merging section differs from the one without merge.behind"
+  fi
+done
+
 merging_of '{"mode":"integrated","base_branch":"trunk","github_tokens":"off","merge":{"behind":"no-common-file"}}'
 bcheck "tokens off: the clause carries the reading commands of What stops you" \
   bash -c 'grep -qF "gh run view <run id>" "$1" && grep -qF "commits/<SHA>/status" "$1" && grep -qF "actions/runs?head_sha=<SHA>" "$1"' _ "$WORK/merging"
@@ -310,6 +346,14 @@ if env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$DREPO" >"$WORK/dout" 2
   ok "discreet mode: none of the sentences of the rule"
 else
   ko "discreet mode: the brief is empty or holds a sentence of the rule"
+fi
+printf '%s\n' '{"mode":"discreet","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":["back/migrations/**"]}}' \
+  >"$WORK/home/.claude/workflow-profiles/github.com/someone/drepo/profile.json"
+if env HOME="$WORK/home" "$COPY/bin/ola-workflow-brief" "$DREPO" >"$WORK/dout" 2>"$WORK/derr" && [ "$(wc -l <"$WORK/dout")" -ge 20 ] &&
+   ! grep -qE 'areas_catch_up|back/migrations' "$WORK/dout"; then
+  ok "areas_catch_up, discreet mode: nothing of it in the brief"
+else
+  ko "areas_catch_up, discreet mode: the brief is empty or mentions the key"
 fi
 
 # A profile behind the base's: said before the rules, with the keys that differ (#313).
@@ -417,6 +461,8 @@ brief_commands() { # brief_commands <profile json> → $WORK/rule.merge_tree, $W
   merging_of "$1" || return 1
   sed -n 's/^  - it merges without conflict: `\(.*\)` exits 0$/\1/p' "$WORK/merging" >"$WORK/rule.merge_tree"
   sed -n 's/^        \(pr_files=.*\)$/\1/p' "$WORK/merging" >"$WORK/rule.comm"
+  # The catch-up command, when the profile declares areas_catch_up: empty file otherwise.
+  sed -n 's/^        \(git diff --name-only --no-renames origin\/[^ ]*\.\.\.<SHA> -- .*\)$/\1/p' "$WORK/merging" >"$WORK/rule.catch"
   [ "$(wc -l <"$WORK/rule.merge_tree" | tr -d ' ')" = 1 ] && [ "$(wc -l <"$WORK/rule.comm" | tr -d ' ')" = 1 ]
 }
 GIT_ID=(-c user.email=t@example.com -c user.name=t)
@@ -441,7 +487,12 @@ rule_holds() { # rule_holds <repo> <pr branch> → 0 when the printed commands s
   sha=$(git -C "$r" rev-parse "$2")
   (cd "$r" && bash -c "$(sed "s/<SHA>/$sha/g" "$WORK/rule.merge_tree")" >/dev/null 2>&1) || return 1
   out=$(cd "$r" && bash -c "$(sed "s/<SHA>/$sha/g" "$WORK/rule.comm")" 2>/dev/null) || return 1
-  [ -z "$out" ]
+  [ -z "$out" ] || return 1
+  # areas_catch_up: a command that prints a file, or that fails, is a rule that does not hold.
+  if [ -s "$WORK/rule.catch" ]; then
+    out=$(cd "$r" && bash -c "$(sed "s/<SHA>/$sha/g" "$WORK/rule.catch")" 2>/dev/null) || return 1
+    [ -z "$out" ]
+  fi
 }
 # scenario <repo> <what the PR changes> <what trunk receives> — each a "file:sed program"
 scenario() { # scenario <name> <pr file> <pr sed> <trunk file> <trunk sed>
@@ -491,6 +542,48 @@ for badglob in '"/docs/**"' '"../x"'; do
   fi
   rm -rf "$WORK/r6" "$WORK/r6.git"
 done
+
+# merge.areas_catch_up on throwaway repositories (#358): two pull requests that each add a
+# migration share no file and do not conflict, so only the key makes the second catch up.
+CATCH_PROFILE='{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":["back/migrations/**"]}}'
+migration_scenario() { # migration_scenario <name> <pr adds a migration: 1|0> <trunk adds a migration: 1|0>
+  rule_repo "$1"
+  git -C "$WORK/$1" checkout -q -b pr
+  if [ "$2" = 1 ]; then
+    mkdir -p "$WORK/$1/back/migrations" && printf 'pr\n' >"$WORK/$1/back/migrations/0002_pr.sql"
+    git -C "$WORK/$1" add . && git -C "$WORK/$1" "${GIT_ID[@]}" commit -q -m "pr migration"
+  else
+    edit "$WORK/$1" b.txt 's/x/pr/'
+  fi
+  git -C "$WORK/$1" checkout -q trunk
+  if [ "$3" = 1 ]; then
+    mkdir -p "$WORK/$1/back/migrations" && printf 'base\n' >"$WORK/$1/back/migrations/0003_base.sql"
+    git -C "$WORK/$1" add . && git -C "$WORK/$1" "${GIT_ID[@]}" commit -q -m "base migration"
+  else
+    edit "$WORK/$1" a.txt 's/one/base/'
+  fi
+  git -C "$WORK/$1" push -q origin trunk 2>/dev/null
+}
+migration_scenario m1 1 1
+brief_commands "$RULE_PROFILE" || ko "witness: the rule commands are not extracted from the brief"
+if rule_holds "$WORK/m1" pr; then ok "areas_catch_up: two migrations, no common file, no conflict, without the key it holds"; else ko "areas_catch_up: two migrations, without the key, it does not hold"; fi
+brief_commands "$CATCH_PROFILE" && [ -s "$WORK/rule.catch" ] || ko "witness: the catch-up command is not extracted from the brief"
+if rule_holds "$WORK/m1" pr; then ko "areas_catch_up: the pull request adds a migration, it holds"; else ok "areas_catch_up: the pull request adds a migration, it does not hold"; fi
+migration_scenario m2 0 1
+if rule_holds "$WORK/m2" pr; then ok "areas_catch_up: the pull request touches no migration and the base adds one, it holds"; else ko "areas_catch_up: the pull request touches no migration and the base adds one, it does not hold"; fi
+scenario m3 a.txt 's/seven/pr/' b.txt 's/x/base/'
+git -C "$WORK/m3" mv a.txt renamed.txt && git -C "$WORK/m3" "${GIT_ID[@]}" commit -q -m rename && git -C "$WORK/m3" push -q origin trunk 2>/dev/null
+if rule_holds "$WORK/m3" pr; then ko "areas_catch_up: the base renames a file the pull request edits, outside the migrations, it holds"; else ok "areas_catch_up: the base renames a file the pull request edits, outside the migrations, it does not hold"; fi
+brief_commands '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_catch_up":["/x/**"]}}' && [ -s "$WORK/rule.catch" ] \
+  || ko "witness: the catch-up command with a glob git refuses is not extracted from the brief"
+migration_scenario m4 0 0
+if rule_holds "$WORK/m4" pr; then ko "areas_catch_up: a glob git refuses, it holds"; else ok "areas_catch_up: a glob git refuses, it does not hold"; fi
+# A path both ignored and forced to catch up catches up: the catch-up command carries no exclusion.
+brief_commands '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_ignore":["docs/**"]}}'
+scenario m5 docs/d.txt 's/one/pr/' docs/d.txt 's/seven/base/'
+if rule_holds "$WORK/m5" pr; then ok "areas_catch_up: a path only in areas_ignore does not catch up"; else ko "areas_catch_up: a path only in areas_ignore does not hold"; fi
+brief_commands '{"mode":"integrated","base_branch":"trunk","merge":{"behind":"no-common-file","areas_ignore":["docs/**"],"areas_catch_up":["docs/**"]}}'
+if rule_holds "$WORK/m5" pr; then ko "areas_catch_up: a path in areas_ignore and in areas_catch_up, it holds"; else ok "areas_catch_up: a path in areas_ignore and in areas_catch_up, it does not hold"; fi
 
 # --- --role: the brief of a role is the full brief minus the sections it does not read ----
 # The table lives in the script; the proof lives here, role by role, on profiles of every

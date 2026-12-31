@@ -14,6 +14,12 @@ Checked on the forge for the PR's current head SHA, never taken from a report{{#
 
         pr_files=$(git diff --name-only --no-renames origin/{{base}}...<SHA> --{{areas_pathspec}}) && base_files=$(git diff --name-only --no-renames $(git merge-base origin/{{base}} <SHA>) origin/{{base}} --{{areas_pathspec}}) && comm -12 <(printf '%s' "$pr_files" | sort) <(printf '%s' "$base_files" | sort)
 
+{{#areas_catch_up_declared}}
+  - no file of the pull request is under the paths of `merge.areas_catch_up`: this exits 0 and prints nothing
+
+        git diff --name-only --no-renames origin/{{base}}...<SHA> --{{catch_pathspec}}
+
+{{/areas_catch_up_declared}}
   - the required checks are green on {{base}}'s own head, {{#tokens_on}}read as What stops you says{{/tokens_on}}{{#tokens_off}}read with the commands below{{/tokens_off}}; none declared means not green
 {{/merge_behind_rule}}
 {{#approval_merge_omitted}}

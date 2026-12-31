@@ -1202,6 +1202,12 @@ ap_check '{"mode": "integrated", "merge": {"areas_ignore": "docs/**"}}' 'profile
   'merge.areas_ignore: a bare string is refused'
 ap_check '{"mode": "integrated", "merge": {"areas_ignore": [1]}}' 'profile/merge/areas_ignore[0]: expected string, got integer' \
   'merge.areas_ignore: a non-string element is refused'
+ap_check '{"mode": "integrated", "merge": {"areas_catch_up": ["back/migrations/**"]}}' '' \
+  'merge.areas_catch_up: an array of strings is accepted'
+ap_check '{"mode": "integrated", "merge": {"areas_catch_up": "back/migrations/**"}}' 'profile/merge/areas_catch_up: expected array, got string' \
+  'merge.areas_catch_up: a bare string is refused'
+ap_check '{"mode": "integrated", "merge": {"areas_catch_up": [1]}}' 'profile/merge/areas_catch_up[0]: expected string, got integer' \
+  'merge.areas_catch_up: a non-string element is refused'
 
 # --- branches.production and merge.method: the production branch, against the real schema ---
 ap_check '{"mode": "integrated", "branches": {"production": "master"}, "merge": {"method": {"base": "squash", "production": "merge"}}}' '' \
